@@ -64,6 +64,8 @@ struct MinimalFaceFeatures: View {
             .frame(width: width, height: height)
             .clipped()
             .task(id: target) { await show(target) }
+            .onAppear { Self.trace("appear") }
+            .onDisappear { Self.trace("disappear") }
             .task(id: shown == "typing") {
                 // Typing: three repainted frames of the laptop pose, eyes down and darting left and right.
                 while shown == "typing" && !Task.isCancelled {
@@ -96,7 +98,12 @@ struct MinimalFaceFeatures: View {
         return name == "memoji_surprise" ? (.bounce, 0.25) : (.breathe, 1.6)  // other reactions
     }
 
+    static func trace(_ what: String) {
+        if UserDefaults.standard.bool(forKey: "debugBrain") { os_log("%{public}@", "IdleFace \(what) playing=\(MusicManager.shared.isPlaying) idle=\(MusicManager.shared.isPlayerIdle)") }
+    }
+
     private func show(_ next: String) async {
+        Self.trace("show \(next) from \(shown) hidden=\(hidden)")
         let (nextMotion, period) = Self.movement(for: next)
         var instant = Transaction()
         instant.disablesAnimations = true
@@ -735,9 +742,40 @@ enum Memoji {
 
     private static func own(_ pose: String) -> NSImage? {
         if let hit = cache[pose] { return hit }
-        guard let picture = NSImage(contentsOf: folder.appendingPathComponent(pose + ".png")) else { return nil }
+        guard let picture = decoded(folder.appendingPathComponent(pose + ".png")) else { return nil }
         cache[pose] = picture
         return picture
+    }
+
+    /// Reads a sticker and draws it into a small ready-to-show bitmap. A picture handed to the screen straight
+    /// from a file is only decoded when first drawn, which shows as a blank frame each time a new pose comes up.
+    nonisolated private static func decoded(_ file: URL) -> NSImage? {
+        guard let source = NSImage(contentsOf: file) else { return nil }
+        let side = 240  // the largest it is shown is 80 points, so 240 pixels covers a 3x screen
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSGraphicsContext.current?.imageInterpolation = .high
+        source.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+        NSGraphicsContext.restoreGraphicsState()
+        let picture = NSImage(size: NSSize(width: side, height: side))
+        picture.addRepresentation(rep)
+        return picture
+    }
+
+    /// Gets every pose ready ahead of time, off the main thread, so none is decoded in the middle of an animation.
+    static func warmUp() {
+        guard usingOwn else { return }
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        Task.detached(priority: .utility) {
+            var ready: [String: NSImage] = [:]
+            for file in files where file.pathExtension == "png" {
+                if let picture = decoded(file) { ready[file.deletingPathExtension().lastPathComponent] = picture }
+            }
+            let done = ready
+            await MainActor.run { cache.merge(done) { old, _ in old } }
+        }
     }
 
     /// The owner's own Memoji stickers. macOS draws them the first time the Memoji sticker picker is opened.
@@ -765,6 +803,7 @@ enum Memoji {
             if (try? FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(pose + ".png"))) != nil { copied += 1 }
         }
         cache = [:]
+        if copied > 0 { UserDefaults.standard.set(true, forKey: "memojiOwn"); warmUp() }
         return copied
     }
 }
@@ -812,7 +851,8 @@ enum Setup {
 
         saved.set(answer == .alertFirstButtonReturn ? "english" : answer == .alertSecondButtonReturn ? "thanglish" : "both", forKey: "quipStyle")
         saved.set(nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "quipName")
-        saved.set(useMine.state == .on && Memoji.importOwn() > 0, forKey: "memojiOwn")
+        saved.set(false, forKey: "memojiOwn")
+        if useMine.state == .on { Memoji.importOwn() }  // turns it on and gets the pictures ready if any were copied
         MemojiBrain.shared.say(Roast(face: "person_waving", line: Quips.one("Hello, {name}. I live here now", "Vanakkam, {name}. Inime naan inga dhaan")))
     }
 }

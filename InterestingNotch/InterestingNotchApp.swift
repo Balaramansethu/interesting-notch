@@ -289,6 +289,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Custom: first launch asks for the name, language and Memoji.
+        Memoji.warmUp()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Setup.askIfNeeded() }
 
         NotificationCenter.default.addObserver(
