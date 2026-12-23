@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="media/logo.png" alt="Interesting Notch: a Memoji peeking out from under a MacBook notch" width="600">
+  <img src="media/logo.png" alt="Interesting Notch: the Boring Notch icon wearing sunglasses and flexing" width="640">
 </p>
 
 <p align="center">
@@ -10,9 +10,7 @@
 
 The MacBook notch is a black rectangle that does nothing. [Boring Notch](https://github.com/TheBoredTeam/boring.notch) fixed that by putting music and a calendar in it.
 
-I then spent one night fixing *that* by putting **myself** in it.
-
-This is my personal build. My Memoji lives in the notch now. It watches me type, counts down to my meetings, roasts me in Thanglish when I slack off, and guards the laptop while my agents work overnight. It is not helpful in any traditional sense. I love it.
+This build is that, on steroids.
 
 > **About the GIFs:** they are drawn from the app's own Memoji art by [`scripts/make_readme_gifs.swift`](scripts/make_readme_gifs.swift). They show what each feature does, but they are illustrations, not screen recordings.
 

@@ -74,16 +74,34 @@ func banner(_ faceName: String, _ line: String, caption: String = "") -> CGImage
 
 let empty = notch(left: 14, right: 14)
 
-// Logo: the Memoji peeking out from under a notch, with the name.
-let logo = frame(600, 220) {
-    fill(wall, NSRect(x: 0, y: 0, width: 600, height: 220), radius: 28)
-    face("peekaboo", 243, 74, 114)
-    fill(.black, NSRect(x: 190, y: 172, width: 220, height: 70), radius: 22)
-    fill(NSColor(white: 0.16, alpha: 1), NSRect(x: 292, y: 190, width: 16, height: 16), radius: 8)
-    let title = "Interesting Notch"
-    text(title, (600 - width(title, size: 34, weight: .heavy)) / 2, 26, size: 34, weight: .heavy)
-    let tag = "the notch that has opinions about you"
-    text(tag, (600 - width(tag, size: 13)) / 2, 8, size: 13, color: cream, italic: true)
+// Logo: the original Boring Notch icon, on steroids. Shades and biceps on its notch character.
+func emoji(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, flipped: Bool = false, tilt: CGFloat = 0) {
+    NSGraphicsContext.saveGraphicsState()
+    let move = NSAffineTransform()
+    move.translateX(by: x + size / 2, yBy: y + size / 2)
+    move.rotate(byDegrees: tilt)
+    move.scaleX(by: flipped ? -1 : 1, yBy: 1)
+    move.concat()
+    (s as NSString).draw(at: NSPoint(x: -size / 2, y: -size / 2 - size * 0.12), withAttributes: [.font: NSFont.systemFont(ofSize: size)])
+    NSGraphicsContext.restoreGraphicsState()
+}
+let logo = frame(640, 250) {
+    fill(wall, NSRect(x: 0, y: 0, width: 640, height: 250), radius: 28)
+    let icon = NSImage(contentsOfFile: assets + "logo2.imageset/BoringNotch icon.png")!
+    let side: CGFloat = 236, ix: CGFloat = 26, iy: CGFloat = 7, k = side / 1024
+    icon.draw(in: NSRect(x: ix, y: iy, width: side, height: side))
+    // The notch character sits at about (520, 715) from the top-left of the 1024 icon.
+    let nx = ix + 520 * k, ny = iy + side - 715 * k
+    emoji("💪", nx - 86, ny - 6, 50, flipped: true, tilt: -8)
+    emoji("💪", nx + 36, ny - 6, 50, tilt: 8)
+    emoji("🕶️", nx - 24, ny - 8, 48)
+    emoji("⚡", ix + 10, iy + side - 62, 34, tilt: 14)
+    emoji("🔥", ix + side - 50, iy + 8, 34)
+    let tx: CGFloat = 292
+    text("Interesting", tx, 148, size: 46, weight: .black)
+    text("Notch", tx, 98, size: 46, weight: .black, color: amber)
+    text("Boring Notch, on steroids.", tx + 2, 68, size: 17, weight: .semibold, color: cream, italic: true)
+    text("same notch. more muscle. worse attitude.", tx + 2, 46, size: 12, color: grey)
 }
 try! NSBitmapImageRep(cgImage: logo).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "media/logo.png"))
 
