@@ -138,6 +138,7 @@ No files to edit and no scripts to run. To change your answers later, open Setti
 Two honest limits:
 - If you've never opened the Memoji sticker picker, macOS hasn't drawn your stickers yet. Open it once in Messages, then run the setup again. Until then you get my Memoji.
 - The darting typing eyes are painted for my face. With your own Memoji, the typing reaction shows the laptop pose without the eye movement.
+- If you rename or rebuild the app under a new ID, macOS treats it as a new app. Settings start fresh and it asks for permissions again.
 
 ## Bugs squashed along the way
 
@@ -149,6 +150,9 @@ Two honest limits:
 | Memoji arms and hands cut off | Every pose was zoomed in, then trimmed to its box | No zoom, wider box |
 | Memoji glitched when swapping | The wave animation replayed while the new face came up | Swap the face while it's hidden |
 | Idle Memoji flickered while typing | The reaction flipped at the cut-off as often as once a second, and each flip rebuilt the picture | Reactions hold steady, and the picture ducks, swaps and rises |
+| Your own Memoji blinked on every swap | Each picture was read from a file the first time it was shown | Every pose is prepared ahead of time at launch |
+| Idle Memoji's head slid under the notch | It tilted too far, pivoting from its base | Half the tilt, turning around its middle |
+| Settings vanished after the rename | A new app ID makes macOS treat it as a new app | Nothing to fix in the app; turn your settings back on once |
 | Banner had empty black space | Both sides were a fixed width | Each side now fits its content, and the notch shifts to stay centred |
 | An update could wipe all this | Auto-update would install the official build | Update checks are off in this build |
 
