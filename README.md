@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="media/logo.png" alt="Interesting Notch: the Boring Notch icon wearing sunglasses and flexing" width="640">
+  <img src="media/logo.png" alt="Interesting Notch: a notch character in sunglasses and a headband, flexing on a stage" width="640">
 </p>
 
 <p align="center">

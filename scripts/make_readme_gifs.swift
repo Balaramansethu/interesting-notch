@@ -74,29 +74,119 @@ func banner(_ faceName: String, _ line: String, caption: String = "") -> CGImage
 
 let empty = notch(left: 14, right: 14)
 
-// Logo: the original Boring Notch icon, on steroids. Shades and biceps on its notch character.
-func emoji(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, flipped: Bool = false, tilt: CGFloat = 0) {
+// Logo, drawn from scratch: a stage with curtains and spotlights (a nod to the Boring Notch icon),
+// starring a notch character that has clearly been to the gym.
+func rgb(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
+    NSColor(red: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+}
+func poly(_ points: [(CGFloat, CGFloat)]) -> NSBezierPath {
+    let path = NSBezierPath()
+    path.move(to: NSPoint(x: points[0].0, y: points[0].1))
+    for p in points.dropFirst() { path.line(to: NSPoint(x: p.0, y: p.1)) }
+    path.close()
+    return path
+}
+/// Runs `draw` twice: as is, and mirrored left to right around x = 110 (the icon is 220 wide).
+func mirrored(_ draw: () -> Void) {
+    draw()
     NSGraphicsContext.saveGraphicsState()
-    let move = NSAffineTransform()
-    move.translateX(by: x + size / 2, yBy: y + size / 2)
-    move.rotate(byDegrees: tilt)
-    move.scaleX(by: flipped ? -1 : 1, yBy: 1)
-    move.concat()
-    (s as NSString).draw(at: NSPoint(x: -size / 2, y: -size / 2 - size * 0.12), withAttributes: [.font: NSFont.systemFont(ofSize: size)])
+    let flip = NSAffineTransform()
+    flip.translateX(by: 220, yBy: 0)
+    flip.scaleX(by: -1, yBy: 1)
+    flip.concat()
+    draw()
+    NSGraphicsContext.restoreGraphicsState()
+}
+func drawIcon() {
+    let box = NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 220, height: 220), xRadius: 50, yRadius: 50)
+    NSGraphicsContext.saveGraphicsState()
+    box.addClip()
+    // back wall and glowing floor
+    NSGradient(colors: [rgb(0x0c0613), rgb(0x2b1438)])!.draw(in: NSRect(x: 0, y: 0, width: 220, height: 220), angle: 90)
+    NSGradient(colors: [rgb(0xf58fe6), rgb(0x8a3fa8)])!.draw(in: NSRect(x: 0, y: 0, width: 220, height: 62), angle: 90)
+    fill(rgb(0x0c0613), NSRect(x: 0, y: 60, width: 220, height: 5))
+    // three spotlights crossing on the star
+    for (top, spread) in [(110.0, 62.0), (40.0, 40.0), (180.0, 40.0)] as [(CGFloat, CGFloat)] {
+        rgb(0xffffff, 0.10).setFill()
+        poly([(top - 10, 220), (top + 10, 220), (110 + spread, 30), (110 - spread, 30)]).fill()
+    }
+    // curtains: folds are bands of light and dark red
+    mirrored {
+        let curtain = NSBezierPath()
+        curtain.move(to: NSPoint(x: 0, y: 220))
+        curtain.line(to: NSPoint(x: 78, y: 220))
+        curtain.curve(to: NSPoint(x: 26, y: 96), controlPoint1: NSPoint(x: 66, y: 170), controlPoint2: NSPoint(x: 44, y: 120))
+        curtain.curve(to: NSPoint(x: 40, y: 0), controlPoint1: NSPoint(x: 26, y: 60), controlPoint2: NSPoint(x: 34, y: 30))
+        curtain.line(to: NSPoint(x: 0, y: 0))
+        curtain.close()
+        NSGradient(colors: [rgb(0x8f1f1f), rgb(0xe35a54), rgb(0xa32626), rgb(0xe8655e), rgb(0x8a1c1c)])!.draw(in: curtain, angle: 0)
+        fill(rgb(0xf7c948), NSRect(x: -6, y: 88, width: 40, height: 16), radius: 7)
+        fill(rgb(0xffe08a), NSRect(x: -6, y: 98, width: 40, height: 4), radius: 2)
+    }
+    // lightning
+    mirrored {
+        rgb(0xffd84a).setFill()
+        poly([(60, 196), (72, 196), (66, 180), (76, 180), (58, 152), (63, 172), (54, 172)]).fill()
+    }
+    // the star: arms first, so the body sits on top of the shoulders
+    let skin = rgb(0x7a4fb5), skinLight = rgb(0x9a6fd6), skinDark = rgb(0x33214f)
+    mirrored {
+        let arm = NSBezierPath()
+        arm.lineWidth = 25; arm.lineCapStyle = .round; arm.lineJoinStyle = .round
+        arm.move(to: NSPoint(x: 74, y: 102)); arm.line(to: NSPoint(x: 37, y: 91)); arm.line(to: NSPoint(x: 43, y: 134))
+        skin.setStroke(); arm.stroke()
+        skinLight.setFill()
+        NSBezierPath(ovalIn: NSRect(x: 30, y: 86, width: 40, height: 34)).fill()   // bicep
+        NSBezierPath(ovalIn: NSRect(x: 27, y: 128, width: 32, height: 28)).fill()  // fist
+        let knuckles = NSBezierPath()
+        knuckles.lineWidth = 1.6; skinDark.withAlphaComponent(0.55).setStroke()
+        for x in [36.0, 43.0, 50.0] as [CGFloat] { knuckles.move(to: NSPoint(x: x, y: 143)); knuckles.line(to: NSPoint(x: x, y: 151)) }
+        knuckles.stroke()
+        let shine = NSBezierPath()
+        shine.lineWidth = 2.4; shine.lineCapStyle = .round; rgb(0xffffff, 0.5).setStroke()
+        shine.move(to: NSPoint(x: 40, y: 111)); shine.curve(to: NSPoint(x: 58, y: 109), controlPoint1: NSPoint(x: 45, y: 117), controlPoint2: NSPoint(x: 54, y: 116))
+        shine.stroke()
+    }
+    // body: a notch shape, wide at the shoulders
+    let body = NSBezierPath()
+    body.move(to: NSPoint(x: 56, y: 128))
+    body.line(to: NSPoint(x: 164, y: 128))
+    body.line(to: NSPoint(x: 153, y: 64))
+    body.curve(to: NSPoint(x: 140, y: 50), controlPoint1: NSPoint(x: 152, y: 56), controlPoint2: NSPoint(x: 147, y: 50))
+    body.line(to: NSPoint(x: 80, y: 50))
+    body.curve(to: NSPoint(x: 67, y: 64), controlPoint1: NSPoint(x: 73, y: 50), controlPoint2: NSPoint(x: 68, y: 56))
+    body.close()
+    NSGradient(colors: [skin, skinDark])!.draw(in: body, angle: 90)
+    // headband
+    fill(rgb(0xe5484d), NSRect(x: 57, y: 112, width: 106, height: 11))
+    fill(rgb(0xff7a7d), NSRect(x: 57, y: 120, width: 106, height: 3))
+    // sunglasses
+    fill(rgb(0x08080a), NSRect(x: 73, y: 86, width: 33, height: 20), radius: 7)
+    fill(rgb(0x08080a), NSRect(x: 114, y: 86, width: 33, height: 20), radius: 7)
+    fill(rgb(0x08080a), NSRect(x: 104, y: 97, width: 12, height: 4))
+    rgb(0xffffff, 0.45).setStroke()
+    for x in [80.0, 121.0] as [CGFloat] {
+        let glint = NSBezierPath(); glint.lineWidth = 2.4; glint.lineCapStyle = .round
+        glint.move(to: NSPoint(x: x, y: 91)); glint.line(to: NSPoint(x: x + 9, y: 101)); glint.stroke()
+    }
+    // smirk
+    let smirk = NSBezierPath()
+    smirk.lineWidth = 5; smirk.lineCapStyle = .round
+    smirk.move(to: NSPoint(x: 92, y: 72)); smirk.curve(to: NSPoint(x: 133, y: 78), controlPoint1: NSPoint(x: 103, y: 59), controlPoint2: NSPoint(x: 125, y: 61))
+    rgb(0xffffff, 0.95).setStroke(); smirk.stroke()
+    // a dumbbell it just put down
+    fill(rgb(0x2a2a30), NSRect(x: 150, y: 36, width: 36, height: 5), radius: 2)
+    for x in [146.0, 180.0] as [CGFloat] { fill(rgb(0x15151a), NSRect(x: x, y: 28, width: 10, height: 21), radius: 3) }
     NSGraphicsContext.restoreGraphicsState()
 }
 let logo = frame(640, 250) {
     fill(wall, NSRect(x: 0, y: 0, width: 640, height: 250), radius: 28)
-    let icon = NSImage(contentsOfFile: assets + "logo2.imageset/BoringNotch icon.png")!
-    let side: CGFloat = 236, ix: CGFloat = 26, iy: CGFloat = 7, k = side / 1024
-    icon.draw(in: NSRect(x: ix, y: iy, width: side, height: side))
-    // The notch character sits at about (520, 715) from the top-left of the 1024 icon.
-    let nx = ix + 520 * k, ny = iy + side - 715 * k
-    emoji("💪", nx - 86, ny - 6, 50, flipped: true, tilt: -8)
-    emoji("💪", nx + 36, ny - 6, 50, tilt: 8)
-    emoji("🕶️", nx - 24, ny - 8, 48)
-    emoji("⚡", ix + 10, iy + side - 62, 34, tilt: 14)
-    emoji("🔥", ix + side - 50, iy + 8, 34)
+    NSGraphicsContext.saveGraphicsState()
+    let place = NSAffineTransform()
+    place.translateX(by: 34, yBy: 15)
+    place.concat()
+    drawIcon()
+    NSGraphicsContext.restoreGraphicsState()
     let tx: CGFloat = 292
     text("Interesting", tx, 148, size: 46, weight: .black)
     text("Notch", tx, 98, size: 46, weight: .black, color: amber)
