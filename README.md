@@ -1,6 +1,8 @@
 <p align="center">
-  <img src="media/logo.png" alt="Interesting Notch: a notch character in sunglasses and a headband, flexing on a stage" width="640">
+  <img src="media/logo.jpg" alt="TBN on steroids: a Memoji in sunglasses sitting in a MacBook notch, in front of an orange sun" width="460">
 </p>
+
+<h1 align="center">Interesting Notch</h1>
 
 <p align="center">
   <b>Boring Notch was too boring. So I gave mine a face, a mouth and an attitude problem.</b>
