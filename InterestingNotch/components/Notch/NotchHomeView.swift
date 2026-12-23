@@ -265,6 +265,7 @@ struct MusicControlsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.bottom, 10)  // custom: lift the buttons off the panel's bottom edge
     }
 
     private var activeSlots: [MusicControlButton] {
