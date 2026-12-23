@@ -8,6 +8,7 @@
 
 import Combine
 import Defaults
+import CoreAudio
 import SwiftUI
 
 // MARK: - Music Player Components
@@ -174,9 +175,10 @@ struct MusicControlsView: View {
     private var songInfoAndSlider: some View {
         GeometryReader { geo in
             VStack(alignment: .leading, spacing: 4) {
-                songInfo(width: geo.size.width)
+                songInfo(width: geo.size.width - 28)  // custom: room for the sound output button
                 musicSlider
             }
+            .overlay(alignment: .topTrailing) { OutputButton() }
         }
         .padding(.top, 10)
         .padding(.leading, 5)
@@ -612,6 +614,110 @@ struct CustomSlider: View {
                     }
             )
             .animation(.spring(response: 0.35, dampingFraction: 0.7), value: dragging)
+        }
+    }
+}
+
+// MARK: - Custom build: sound output picker (AirPlay, AirPods, speakers) beside the song title
+
+// BEGIN audio-outputs
+
+struct AudioOutput: Identifiable, Equatable {
+    let id: AudioDeviceID
+    let name: String
+    let transport: UInt32
+
+    var isBuiltIn: Bool { transport == kAudioDeviceTransportTypeBuiltIn }
+    var symbol: String {
+        switch transport {
+        case kAudioDeviceTransportTypeBuiltIn: return "laptopcomputer"
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "headphones"
+        case kAudioDeviceTransportTypeAirPlay: return "airplayaudio"
+        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: return "tv"
+        default: return "hifispeaker"
+        }
+    }
+
+    private static func address(_ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    /// Every device that can play sound, in the system's order.
+    static func all() -> [AudioOutput] {
+        var addr = address(kAudioHardwarePropertyDevices), size: UInt32 = 0
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.compactMap { id in
+            // has at least one output stream
+            var streams = address(kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeOutput), streamSize: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &streamSize) == noErr, streamSize > 0 else { return nil }
+            var nameAddr = address(kAudioObjectPropertyName), name: Unmanaged<CFString>?, nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            guard AudioObjectGetPropertyData(id, &nameAddr, 0, nil, &nameSize, &name) == noErr, let name else { return nil }
+            var transportAddr = address(kAudioDevicePropertyTransportType), transport: UInt32 = 0, transportSize = UInt32(MemoryLayout<UInt32>.size)
+            AudioObjectGetPropertyData(id, &transportAddr, 0, nil, &transportSize, &transport)
+            if transport == kAudioDeviceTransportTypeVirtual { return nil }  // app-made devices such as "Microsoft Teams Audio"
+            return AudioOutput(id: id, name: name.takeRetainedValue() as String, transport: transport)
+        }
+    }
+
+    static func current() -> AudioDeviceID {
+        var addr = address(kAudioHardwarePropertyDefaultOutputDevice), id = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id)
+        return id
+    }
+
+    @discardableResult
+    static func select(_ id: AudioDeviceID) -> Bool {
+        var addr = address(kAudioHardwarePropertyDefaultOutputDevice), id = id
+        return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &id) == noErr
+    }
+}
+// END audio-outputs
+
+struct OutputButton: View {
+    @EnvironmentObject var vm: BoringViewModel
+    @State private var showing = false
+    @State private var outputs: [AudioOutput] = []
+    @State private var current = AudioOutput.current()
+
+    private var elsewhere: Bool { outputs.first { $0.id == current }.map { !$0.isBuiltIn } ?? false }
+
+    var body: some View {
+        Button { outputs = AudioOutput.all(); current = AudioOutput.current(); showing.toggle() } label: {
+            Image(systemName: "airplayaudio")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(elsewhere ? Color.accentColor : Color.gray)  // blue when sound is going somewhere other than the Mac
+                .frame(width: 24, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Choose where sound plays")
+        .onAppear { outputs = AudioOutput.all(); current = AudioOutput.current() }
+        .onChange(of: showing) { _, open in vm.isBatteryPopoverActive = open }  // keeps the notch open while the list is up
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Play sound on").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.vertical, 4)
+                ForEach(outputs) { output in
+                    Button {
+                        if AudioOutput.select(output.id) { current = output.id }
+                        showing = false
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: output.symbol).frame(width: 18)
+                            Text(output.name).lineLimit(1)
+                            Spacer(minLength: 12)
+                            if output.id == current { Image(systemName: "checkmark").font(.caption.bold()) }
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(6)
+            .frame(minWidth: 210)
         }
     }
 }
