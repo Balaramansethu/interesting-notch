@@ -9,7 +9,7 @@ import os
 
 // Custom build: the idle face is the owner's Memoji, cycling through moods.
 struct MinimalFaceFeatures: View {
-    enum Motion { case breathe, bounce, tilt, wiggle }
+    enum Motion { case breathe, bounce, tilt, wiggle, still }
 
     // (asset name, how it moves, seconds per swing)
     private static let moods: [(String, Motion, Double)] = [
@@ -30,7 +30,10 @@ struct MinimalFaceFeatures: View {
     private static let secondsPerMood: UInt64 = 8
 
     @State private var index = Int.random(in: 0..<MinimalFaceFeatures.moods.count)
-    @State private var swing = false
+    @State private var shown = ""        // what is on screen: an asset name, or "typing"
+    @State private var hidden = false    // ducked below the notch while the picture is swapped
+    @State private var swing = false     // drives the gentle motion
+    @State private var motion = Motion.breathe
     @State private var typingFrame = 0
     private static let typingFrames = ["memoji_typing_c", "memoji_typing_l", "memoji_typing_c", "memoji_typing_r"]
     @ObservedObject private var brain = MemojiBrain.shared  // typing, battery and pet reactions
@@ -42,44 +45,75 @@ struct MinimalFaceFeatures: View {
         self.width = width
     }
 
+    /// What should be showing: a reaction if there is one, otherwise the current mood.
+    private var target: String {
+        guard let face = brain.face else { return Self.moods[index].0 }
+        return face == "typing" ? "typing" : "memoji_" + face
+    }
+
     var body: some View {
-        let mood = Self.moods[index]
-        let reacting = brain.face != nil
-        let lookingDown = brain.face == "typing"
-        // Typing: three repainted frames of the laptop pose, eyes down and darting left and right.
-        Image(lookingDown ? Self.typingFrames[typingFrame % 4] : brain.face.map { "memoji_" + $0 } ?? mood.0)
+        // The picture is never torn down and rebuilt: it ducks, swaps while out of sight, and rises.
+        Image(shown == "typing" ? Self.typingFrames[typingFrame % 4] : (shown.isEmpty ? Self.moods[index].0 : shown))
             .resizable()
             .interpolation(.high)
             .scaledToFit()
-            .scaleEffect(mood.1 == .breathe && swing ? 1.06 : 1.0)  // no extra zoom: wide poses get cut
-            .rotationEffect(.degrees(rotation(mood.1)), anchor: .bottom)
-            .offset(y: mood.1 == .bounce ? (swing ? -2 : 2) : 0)
-            .task(id: lookingDown) {
-                while lookingDown && !Task.isCancelled {
+            .scaleEffect(motion == .breathe && swing ? 1.06 : 1.0)
+            .rotationEffect(.degrees(rotation))  // turns around its middle, so the head doesn't swing sideways under the notch
+            .offset(y: motion == .bounce ? (swing ? -2 : 2) : 0)
+            .offset(y: hidden ? height + 6 : 0)  // its own modifier, so ducking never fights the motion above
+            .frame(width: width, height: height)
+            .clipped()
+            .task(id: target) { await show(target) }
+            .task(id: shown == "typing") {
+                // Typing: three repainted frames of the laptop pose, eyes down and darting left and right.
+                while shown == "typing" && !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 280_000_000)
                     typingFrame += 1
                 }
             }
-            .id(reacting ? -1 : index)
-            .transition(.move(edge: .bottom).combined(with: .opacity))  // each mood peeks up into view
-            .frame(width: width, height: height)
-            .clipped()
-            .task(id: index) {
-                swing = false
-                withAnimation(.easeInOut(duration: mood.2).repeatForever(autoreverses: true)) { swing = true }
-                try? await Task.sleep(nanoseconds: Self.secondsPerMood * 1_000_000_000)
-                guard !Task.isCancelled else { return }
-                var next = Int.random(in: 0..<Self.moods.count - 1)
-                if next >= index { next += 1 }  // never the same mood twice in a row
-                withAnimation(.spring(duration: 0.5)) { index = next }
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: Self.secondsPerMood * 1_000_000_000)
+                    var next = Int.random(in: 0..<Self.moods.count - 1)
+                    if next >= index { next += 1 }  // never the same mood twice in a row
+                    index = next
+                }
             }
     }
 
-    private func rotation(_ motion: Motion) -> Double {
+    private var rotation: Double {
         switch motion {
-        case .tilt: return swing ? 7 : -3
-        case .wiggle: return swing ? 8 : -8
+        case .tilt: return swing ? 4 : -2
+        case .wiggle: return swing ? 4 : -4
         default: return 0
+        }
+    }
+
+    /// How a picture moves and how long one swing takes.
+    private static func movement(for name: String) -> (Motion, Double) {
+        if name == "typing" { return (.still, 1) }  // only the eyes move
+        if let mood = moods.first(where: { $0.0 == name }) { return (mood.1, mood.2) }
+        return name == "memoji_surprise" ? (.bounce, 0.25) : (.breathe, 1.6)  // other reactions
+    }
+
+    private func show(_ next: String) async {
+        let (nextMotion, period) = Self.movement(for: next)
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        if shown.isEmpty {  // first appearance: nothing to duck away from
+            withTransaction(instant) { shown = next; motion = nextMotion }
+        } else if shown == next {  // changed its mind mid-duck: just come back up
+            if hidden { withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) { hidden = false } }
+            return
+        } else {
+            withAnimation(.easeIn(duration: 0.16)) { hidden = true }
+            try? await Task.sleep(nanoseconds: 170_000_000)
+            if Task.isCancelled { return }  // a newer picture is on its way; it finishes the move
+            withTransaction(instant) { shown = next; motion = nextMotion; swing = false }  // out of sight, so no snap is visible
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) { hidden = false }
+        }
+        if nextMotion != .still {
+            withAnimation(.easeInOut(duration: period).repeatForever(autoreverses: true)) { swing = true }
         }
     }
 }
@@ -294,6 +328,8 @@ final class MemojiBrain: ObservableObject {
 
     private var lastKeys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
     private var typingRate = 0.0   // keys per second, smoothed
+    private var sustainedRate = 0.0  // the same over a longer stretch, so one burst doesn't count as hammering
+    private var faceSince = Date.distantPast
     private var deleteScore = 0.0  // rises while backspace is down
     private var frontApp = ""
     private var frontSince = Date()
@@ -363,6 +399,7 @@ final class MemojiBrain: ObservableObject {
         if ticks % 4 == 0 {
             let keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
             typingRate = typingRate * 0.5 + Double(keys &- lastKeys) * 0.5
+            sustainedRate = sustainedRate * 0.85 + Double(keys &- lastKeys) * 0.15
             lastKeys = keys
             if UserDefaults.standard.bool(forKey: "debugBrain") { os_log("%{public}@", "MemojiBrain keys=\(keys) rate=\(String(format: "%.1f", typingRate)) idle=\(Int(idle)) delete=\(deleteScore) face=\(face ?? "nil") front=\(frontApp)") }
             everySecond(idle: idle)
@@ -371,20 +408,31 @@ final class MemojiBrain: ObservableObject {
         let battery = BatteryStatusViewModel.shared
         let unplugged = !battery.isPluggedIn && battery.levelBattery > 0
         let reaction = Self.reaction(
-            typingRate: typingRate, deleteScore: deleteScore, idle: idle,
-            battery: unplugged ? Double(battery.levelBattery) : 100, petLow: min(energy, water) < 0.2)
-        if reaction != face { face = reaction }
+            typingRate: typingRate, sustainedRate: sustainedRate, deleteScore: deleteScore, idle: idle,
+            battery: unplugged ? Double(battery.levelBattery) : 100, petLow: min(energy, water) < 0.2, current: face)
+        if reaction != face {
+            // Changes among "nothing", "typing" and "shocked" wait until the current face has had 4 seconds,
+            // so it settles instead of flickering. Anything more urgent (battery, backspace, sleep) shows at once.
+            let calm: Set<String?> = [nil, "typing", "surprise"]
+            if !(calm.contains(face) && calm.contains(reaction)) || Date().timeIntervalSince(faceSince) >= 4 {
+                face = reaction
+                faceSince = Date()
+            }
+        }
     }
 
     /// Which face the idle Memoji should make right now, most urgent first.
-    static func reaction(typingRate: Double, deleteScore: Double, idle: TimeInterval, battery: Double, petLow: Bool) -> String? {
+    /// A reaction is easier to stay in than to start (`current` is the face showing now), so typing in bursts
+    /// or pausing between words doesn't flip it back and forth.
+    static func reaction(typingRate: Double, sustainedRate: Double, deleteScore: Double, idle: TimeInterval, battery: Double, petLow: Bool, current: String? = nil) -> String? {
         if battery <= 5 { return "dizzy_birds" }
-        if deleteScore >= 6 { return "exploding_head" }
-        if typingRate >= 5 { return "surprise" }  // hammering the keys
+        if deleteScore >= (current == "exploding_head" ? 2 : 6) { return "exploding_head" }
+        if sustainedRate >= (current == "surprise" ? 4 : 6.5) { return "surprise" }  // hammering the keys for a while, not one burst
         if idle >= 120 { return "sleeping_face" }
         if battery <= 20 { return "grinning_face_with_sweat" }
         if petLow { return "pouting_face" }
-        if typingRate >= 1.5 { return "typing" }  // ordinary typing: head tilts down at the keyboard
+        let wasTyping = current == "typing" || current == "surprise"
+        if typingRate >= (wasTyping ? 0.3 : 1.5) { return "typing" }  // eyes on the keyboard
         return nil
     }
 
