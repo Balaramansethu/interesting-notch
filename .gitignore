@@ -53,3 +53,7 @@ build/
 *.xcarchive
 *.dSYM
 
+
+# Custom build output and personal sound files
+build/
+sounds/
