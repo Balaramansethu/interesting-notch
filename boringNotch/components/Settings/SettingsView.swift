@@ -152,6 +152,12 @@ struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
+                Button("Name, language and Memoji…") { Setup.ask() }  // custom: run the first-launch question again
+            } header: {
+                Text("Your notch")
+            }
+
+            Section {
                 Toggle(isOn: Binding(
                     get: { Defaults[.menubarIcon] },
                     set: { Defaults[.menubarIcon] = $0 }

@@ -53,7 +53,7 @@ struct MinimalFaceFeatures: View {
 
     var body: some View {
         // The picture is never torn down and rebuilt: it ducks, swaps while out of sight, and rises.
-        Image(shown == "typing" ? Self.typingFrames[typingFrame % 4] : (shown.isEmpty ? Self.moods[index].0 : shown))
+        Memoji.image(shown == "typing" ? Self.typingFrames[typingFrame % 4] : (shown.isEmpty ? Self.moods[index].0 : shown))
             .resizable()
             .interpolation(.high)
             .scaledToFit()
@@ -163,7 +163,7 @@ final class MeetingCountdown: ObservableObject {
         skipped.insert(Self.key(event))
         hoveringSkip = false
         if next == event { next = nil }
-        MemojiBrain.shared.say(Roast(face: "face_with_party_horn", line: ["Meeting cancel! Jolly, Bala", "Escape aayitta, Bala", "Oru meeting kammi, Bala"].randomElement()!))
+        MemojiBrain.shared.say(Roast(face: "face_with_party_horn", line: Quips.one(["Meeting cancelled! Party, {name}", "You escaped, {name}", "One less meeting, {name}"], ["Meeting cancel! Jolly, {name}", "Escape aayitta, {name}", "Oru meeting kammi, {name}"])))
         Task { await refresh() }
     }
 
@@ -291,7 +291,7 @@ private struct BobbingMemoji: View {
     @State private var swing = false
 
     var body: some View {
-        Image(name)
+        Memoji.image(name)
             .resizable()
             .interpolation(.high)
             .scaledToFit()
@@ -360,7 +360,7 @@ final class MemojiBrain: ObservableObject {
 
     func drinkWater() {
         water = 1
-        show("pet-thanks", Roast(face: "thumbs_up", line: "Nalla paiyan, Bala. Hydrated"), cooldown: 0, force: true)
+        show("pet-thanks", Roast(face: "thumbs_up", line: Quips.one("Good human, {name}. Hydrated", "Super, {name}. Thanni kudicha")), cooldown: 0, force: true)
     }
 
     // MARK: Lines
@@ -371,20 +371,27 @@ final class MemojiBrain: ObservableObject {
     private static let browser = ["com.google.Chrome", "com.apple.Safari", "company.thebrowser", "org.mozilla.firefox", "com.brave.Browser", "com.microsoft.edgemac"]
     private static let ai = ["com.anthropic", "com.openai"]
 
-    /// (key, minutes before it fires, minutes before it can fire again, face, lines)
-    private static let appRoasts: [(apps: [String], key: String, after: Double, again: Double, faces: [String], lines: [String])] = [
+    /// (key, minutes before it fires, minutes before it can fire again, faces, English lines, Thanglish lines)
+    private static let appRoasts: [(apps: [String], key: String, after: Double, again: Double, faces: [String], english: [String], thanglish: [String])] = [
         (distraction, "distraction", 10, 15, ["one_raised_eyebrow", "annoyed", "hands_on_hips", "person_face_palm"],
-         ["Vela paaru da, Bala", "Podhum da, Bala. Podhum", "Innum evlo neram, Bala?", "Idhu dhaan un vela ah, Bala?", "Manager paatha enna aagum, Bala?", "Close pannu da, Bala", "Productivity poche, Bala"]),
+         ["Get back to work, {name}", "Enough, {name}. Enough", "How much longer, {name}?", "Is this your job now, {name}?", "Your manager can smell this, {name}", "Close it, {name}. You know you should", "Productivity has left the building, {name}"],
+         ["Vela paaru da, {name}", "Podhum da, {name}. Podhum", "Innum evlo neram, {name}?", "Idhu dhaan un vela ah, {name}?", "Manager paatha enna aagum, {name}?", "Close pannu da, {name}", "Productivity poche, {name}"]),
         (chat, "chat", 20, 20, ["person_gossiping", "talk_to_the_hand", "face_with_rolling_eyes"],
-         ["Chat podhum, vela paaru Bala", "Gossip ah, Bala?", "Reply pannitte iruka, Bala", "Status update ku 20 nimisham ah?"]),
+         ["Less chatting, more doing, {name}", "Is this gossip, {name}?", "Still replying, {name}?", "Twenty minutes for a status update, {name}?"],
+         ["Chat podhum, vela paaru {name}", "Gossip ah, {name}?", "Reply pannitte iruka, {name}", "Status update ku 20 nimisham ah?"]),
         (browser, "browser", 30, 30, ["thinking_face", "one_raised_eyebrow", "smirk"],
-         ["Research ah, time pass ah, Bala?", "Ethana tab open la irukku, Bala?", "Stack Overflow ah, YouTube ah?", "Browsing podhum, Bala"]),
+         ["Research or procrastination, {name}?", "How many tabs is that, {name}?", "Stack Overflow or YouTube, {name}?", "Enough browsing, {name}"],
+         ["Research ah, time pass ah, {name}?", "Ethana tab open la irukku, {name}?", "Stack Overflow ah, YouTube ah?", "Browsing podhum, {name}"]),
         (ai, "ai", 30, 30, ["smirk", "person_shrugging", "wink"],
-         ["Ellam AI kitta ye kekkura, Bala", "Nee dhaan engineer ah, Bala?", "Sondha moolai use pannu, Bala"]),
+         ["Asking the AI everything again, {name}?", "Are you the engineer or not, {name}?", "Use your own brain, {name}"],
+         ["Ellam AI kitta ye kekkura, {name}", "Nee dhaan engineer ah, {name}?", "Sondha moolai use pannu, {name}"]),
         (code, "code", 60, 45, ["proud", "technologist", "folded_hands"],
-         ["1 hour ah code-u. Break edu, Bala", "Semma focus, Bala. Thanni kudi", "Kai valikkudha, Bala? Rest edu"]),
+         ["An hour of code. Take a break, {name}", "Great focus, {name}. Now drink water", "Hands hurting yet, {name}? Rest"],
+         ["1 hour ah code-u. Break edu, {name}", "Semma focus, {name}. Thanni kudi", "Kai valikkudha, {name}? Rest edu"]),
     ]
-    private static let lateNight = ["Thoongu da, Bala", "Mani enna theriyuma, Bala?", "Naalaikku meeting irukku, thoongu", "Laptop ah moodu da, Bala", "Kannu sevandhu pochu, Bala"]
+    private static let lateNight = (
+        english: ["Go to sleep, {name}", "Do you know what time it is, {name}?", "You have a meeting tomorrow. Sleep", "Close the laptop, {name}", "Your eyes are red, {name}"],
+        thanglish: ["Thoongu da, {name}", "Mani enna theriyuma, {name}?", "Naalaikku meeting irukku, thoongu", "Laptop ah moodu da, {name}", "Kannu sevandhu pochu, {name}"])
 
     // MARK: Loop
 
@@ -456,22 +463,22 @@ final class MemojiBrain: ObservableObject {
         if wasOnBreak && idle < 5 {
             wasOnBreak = false
             frontSince = now
-            show("welcome", Roast(face: "happy_person_raising_one_hand", line: "Welcome back, Bala. Fresh ah?"), cooldown: 30)
+            show("welcome", Roast(face: "happy_person_raising_one_hand", line: Quips.one("Welcome back, {name}. Refreshed?", "Welcome back, {name}. Fresh ah?")), cooldown: 30)
         }
         guard active else { return }
 
-        if energy < 0.2 { show("pet-energy", Roast(face: "pouting_face", line: ["Break edu da, Bala", "Pasikudhu, Bala. Break edu", "Ezhundhu nada da, Bala"].randomElement()!), cooldown: 20) }
-        if water < 0.2 { show("pet-water", Roast(face: "person_with_tissue", line: ["Thanni kudi da, Bala", "Thaagama irukku, Bala", "Water bottle enga, Bala?"].randomElement()!), cooldown: 20) }
+        if energy < 0.2 { show("pet-energy", Roast(face: "pouting_face", line: Quips.one(["Take a break, {name}", "I'm starving, {name}. Take a break", "Stand up and walk, {name}"], ["Break edu da, {name}", "Pasikudhu, {name}. Break edu", "Ezhundhu nada da, {name}"])), cooldown: 20) }
+        if water < 0.2 { show("pet-water", Roast(face: "person_with_tissue", line: Quips.one(["Drink some water, {name}", "So thirsty, {name}", "Where's your water bottle, {name}?"], ["Thanni kudi da, {name}", "Thaagama irukku, {name}", "Water bottle enga, {name}?"])), cooldown: 20) }
 
         // Battery drama: fires when a level is crossed.
         let battery = BatteryStatusViewModel.shared
         let level = battery.levelBattery
         if lastBattery >= 0 {
             if !battery.isPluggedIn {
-                if level <= 5 && lastBattery > 5 { show("bat5", Roast(face: "dizzy_birds", line: "Saaga poren, Bala. Charger!"), cooldown: 0, force: true) }
-                else if level <= 20 && lastBattery > 20 { show("bat20", Roast(face: "grinning_face_with_sweat", line: "Charger enga da, Bala?"), cooldown: 0, force: true) }
+                if level <= 5 && lastBattery > 5 { show("bat5", Roast(face: "dizzy_birds", line: Quips.one("I'm dying, {name}. Charger!", "Saaga poren, {name}. Charger!")), cooldown: 0, force: true) }
+                else if level <= 20 && lastBattery > 20 { show("bat20", Roast(face: "grinning_face_with_sweat", line: Quips.one("Where's the charger, {name}?", "Charger enga da, {name}?")), cooldown: 0, force: true) }
             } else if level >= 100 && lastBattery < 100 {
-                show("bat100", Roast(face: "face_with_starry_eyes", line: "Full charge, Bala. Vera level"), cooldown: 0, force: true)
+                show("bat100", Roast(face: "face_with_starry_eyes", line: Quips.one("Fully charged, {name}. Unstoppable", "Full charge, {name}. Vera level")), cooldown: 0, force: true)
             }
         }
         lastBattery = level
@@ -482,10 +489,10 @@ final class MemojiBrain: ObservableObject {
         let minutes = now.timeIntervalSince(frontSince) / 60
         let hour = Calendar.current.component(.hour, from: now)
         if hour < 5 {
-            show("late", Roast(face: ["yawn", "sleeping_face", "person_gesturing_no"].randomElement()!, line: Self.lateNight.randomElement()!), cooldown: 30)
+            show("late", Roast(face: ["yawn", "sleeping_face", "person_gesturing_no"].randomElement()!, line: Quips.one(Self.lateNight.english, Self.lateNight.thanglish)), cooldown: 30)
         }
         for roast in Self.appRoasts where minutes >= roast.after && roast.apps.contains(where: { app.hasPrefix($0) }) {
-            show(roast.key, Roast(face: roast.faces.randomElement()!, line: roast.lines.randomElement()!), cooldown: roast.again)
+            show(roast.key, Roast(face: roast.faces.randomElement()!, line: Quips.one(roast.english, roast.thanglish)), cooldown: roast.again)
         }
     }
 
@@ -506,11 +513,11 @@ final class MemojiBrain: ObservableObject {
     /// Preview: launch with `-demoRoast YES` to see one banner of each kind.
     private func demo() async {
         let samples = [
-            Roast(face: "one_raised_eyebrow", line: "Vela paaru da, Bala"),
-            Roast(face: "grinning_face_with_sweat", line: "Charger enga da, Bala?"),
-            Roast(face: "pouting_face", line: "Pasikudhu, Bala. Break edu"),
-            Roast(face: "yawn", line: "Thoongu da, Bala"),
-            Roast(face: "person_with_tissue", line: "Thanni kudi da, Bala"),
+            Roast(face: "one_raised_eyebrow", line: Quips.one("Get back to work, {name}", "Vela paaru da, {name}")),
+            Roast(face: "grinning_face_with_sweat", line: Quips.one("Where's the charger, {name}?", "Charger enga da, {name}?")),
+            Roast(face: "pouting_face", line: Quips.one("I'm starving, {name}. Take a break", "Pasikudhu, {name}. Break edu")),
+            Roast(face: "yawn", line: Quips.one("Go to sleep, {name}", "Thoongu da, {name}")),
+            Roast(face: "person_with_tissue", line: Quips.one("Drink some water, {name}", "Thanni kudi da, {name}")),
         ]
         try? await Task.sleep(nanoseconds: 6_000_000_000)
         for sample in samples {
@@ -582,13 +589,13 @@ final class KeepAwake: ObservableObject {
     }
 
     func toggle() {
-        set(!isOn, line: isOn ? "Seri, thoongalam, Bala" : "Thoonga maaten, Bala. On guard")
+        set(!isOn, line: isOn ? Quips.one("Fine, let's sleep, {name}", "Seri, thoongalam, {name}") : Quips.one("Not sleeping, {name}. On guard", "Thoonga maaten, {name}. On guard"))
     }
 
     /// Unplugged and nearly empty: stop guarding so the battery isn't drained flat.
     func checkBattery(level: Float, pluggedIn: Bool) {
         if isOn && !pluggedIn && level > 0 && level <= 10 {
-            set(false, line: "Battery kammi, Bala. Thoonga poren")
+            set(false, line: Quips.one("Battery's low, {name}. Going to sleep", "Battery kammi, {name}. Thoonga poren"))
         }
     }
 
@@ -607,7 +614,7 @@ final class KeepAwake: ObservableObject {
     private func screenChanged(locked nowLocked: Bool) {
         locked = nowLocked
         if !nowLocked && isOn {
-            MemojiBrain.shared.say(Roast(face: "thumbs_up", line: "Ellam safe, Bala. Naan paathukitten"))
+            MemojiBrain.shared.say(Roast(face: "thumbs_up", line: Quips.one("All safe, {name}. I kept watch", "Ellam safe, {name}. Naan paathukitten")))
         }
     }
 }
@@ -620,7 +627,7 @@ struct KeepAwakeButton: View {
     var body: some View {
         Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { keepAwake.toggle() } } label: {
             HStack(spacing: 5) {
-                Image(keepAwake.isOn ? "memoji_hands_on_hips" : "memoji_sleeping_face")
+                Memoji.image(keepAwake.isOn ? "memoji_hands_on_hips" : "memoji_sleeping_face")
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
@@ -654,7 +661,7 @@ struct GuardView: View {
     var body: some View {
         let ears = Self.ears(height: height)
         HStack(spacing: 0) {
-            Image("memoji_" + Self.poses[pose % Self.poses.count])
+            Memoji.image("memoji_" + Self.poses[pose % Self.poses.count])
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
@@ -677,5 +684,135 @@ struct GuardView: View {
                 withAnimation(.smooth) { pose += 1 }  // change of guard every minute
             }
         }
+    }
+}
+
+// MARK: - Custom build: who it talks to, how, and whose Memoji it shows
+
+/// The lines the app says. Each is written twice, in English and in Thanglish, with `{name}` where the owner's name goes.
+enum Quips {
+    static var isSet: Bool { UserDefaults.standard.string(forKey: "quipStyle") != nil }
+    static var style: String { UserDefaults.standard.string(forKey: "quipStyle") ?? "both" }
+    static var name: String {
+        let saved = UserDefaults.standard.string(forKey: "quipName") ?? ""
+        return saved.isEmpty ? "boss" : saved
+    }
+
+    static func fill(_ line: String, count: Int = 0) -> String {
+        line.replacingOccurrences(of: "{name}", with: name).replacingOccurrences(of: "{n}", with: String(count))
+    }
+
+    /// The lines for the chosen style. "Both" alternates the two languages.
+    static func lines(_ english: [String], _ thanglish: [String], count: Int = 0) -> [String] {
+        let pool: [String]
+        switch style {
+        case "english": pool = english
+        case "thanglish": pool = thanglish
+        default: pool = zip(english, thanglish).flatMap { [$0, $1] } + english.dropFirst(thanglish.count) + thanglish.dropFirst(english.count)
+        }
+        return pool.map { fill($0, count: count) }
+    }
+
+    static func one(_ english: [String], _ thanglish: [String]) -> String { lines(english, thanglish).randomElement() ?? "" }
+    static func one(_ english: String, _ thanglish: String) -> String { one([english], [thanglish]) }
+}
+
+/// The Memoji pictures. The app ships with one set; at setup it can copy the owner's own sticker poses from this Mac.
+@MainActor
+enum Memoji {
+    private static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Memoji", isDirectory: true)
+    private static var cache: [String: NSImage] = [:]
+    static var usingOwn: Bool { UserDefaults.standard.bool(forKey: "memojiOwn") }
+
+    /// `asset` is a built-in picture name such as "memoji_wink".
+    static func image(_ asset: String) -> Image {
+        guard usingOwn else { return Image(asset) }
+        var pose = String(asset.dropFirst("memoji_".count))
+        if pose.hasPrefix("typing_") { pose = "technologist" }  // the repainted typing eyes only fit the built-in face
+        if let picture = own(pose) ?? own("pleasant_neutral") ?? own("happy") { return Image(nsImage: picture) }
+        return Image(asset)
+    }
+
+    private static func own(_ pose: String) -> NSImage? {
+        if let hit = cache[pose] { return hit }
+        guard let picture = NSImage(contentsOf: folder.appendingPathComponent(pose + ".png")) else { return nil }
+        cache[pose] = picture
+        return picture
+    }
+
+    /// The owner's own Memoji stickers. macOS draws them the first time the Memoji sticker picker is opened.
+    /// Their names start with an id; built-in characters such as "shark" don't. With several Memoji, the fullest set wins.
+    static func ownStickerFiles() -> [URL] {
+        guard let realHome = getpwuid(getuid())?.pointee.pw_dir else { return [] }  // not the sandbox's home
+        let stickers = URL(fileURLWithPath: String(cString: realHome)).appendingPathComponent("Library/Application Support/Animoji/Stickers")
+        let files = (try? FileManager.default.contentsOfDirectory(at: stickers, includingPropertiesForKeys: nil)) ?? []
+        let mine = files.filter { $0.pathExtension == "png" && $0.lastPathComponent.range(of: "^[0-9A-F-]{36}_", options: .regularExpression) != nil }
+        return Dictionary(grouping: mine) { String($0.lastPathComponent.prefix(36)) }.values.max { $0.count < $1.count } ?? []
+    }
+
+    /// Copies the owner's stickers into this app's own folder. Returns how many poses were copied.
+    @discardableResult
+    static func importOwn() -> Int {
+        let files = ownStickerFiles()
+        guard !files.isEmpty else { return 0 }
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var copied = 0
+        for file in files {
+            let base = file.deletingPathExtension().lastPathComponent
+            guard let marker = base.range(of: "_[0-9a-f]{32}_", options: .regularExpression) else { continue }
+            let pose = base[marker.upperBound...].replacingOccurrences(of: "-", with: "_")
+            if (try? FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(pose + ".png"))) != nil { copied += 1 }
+        }
+        cache = [:]
+        return copied
+    }
+}
+
+/// First launch: one question that must be answered. It finds the name and the Memoji itself and only asks for a yes.
+@MainActor
+enum Setup {
+    static func askIfNeeded() {
+        if !Quips.isSet { ask() }
+    }
+
+    static func ask() {
+        let saved = UserDefaults.standard
+        let guess = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
+        let found = Memoji.ownStickerFiles().count
+
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 124))
+        let label = NSTextField(labelWithString: "It will call you:")
+        label.frame = NSRect(x: 0, y: 102, width: 360, height: 18)
+        let nameField = NSTextField(string: saved.string(forKey: "quipName") ?? guess)
+        nameField.placeholderString = "Your name"
+        nameField.frame = NSRect(x: 0, y: 76, width: 360, height: 22)
+        let useMine = NSButton(checkboxWithTitle: found > 0 ? "Use my own Memoji from this Mac (\(found) poses found)" : "No Memoji stickers found on this Mac yet", target: nil, action: nil)
+        useMine.state = found > 0 ? .on : .off
+        useMine.isEnabled = found > 0
+        useMine.frame = NSRect(x: 0, y: 48, width: 360, height: 20)
+        let hint = NSTextField(wrappingLabelWithString: found > 0
+            ? "Ticking this lets the app copy your Memoji stickers into its own folder. Nothing leaves your Mac."
+            : "Open the Memoji stickers in Messages once so macOS draws them, then run this setup again from Settings. Until then a built-in Memoji is used.")
+        hint.font = .systemFont(ofSize: 11)
+        hint.textColor = .secondaryLabelColor
+        hint.frame = NSRect(x: 0, y: 0, width: 360, height: 44)
+        [label, nameField, useMine, hint].forEach(box.addSubview)
+
+        let alert = NSAlert()
+        alert.messageText = "Set up your notch"
+        alert.informativeText = "Your Memoji will talk to you by name. Pick the language of its lines to continue."
+        alert.accessoryView = box
+        alert.addButton(withTitle: "English")
+        alert.addButton(withTitle: "Thanglish")
+        alert.addButton(withTitle: "Both")
+        alert.window.initialFirstResponder = nameField
+        NSApp.activate(ignoringOtherApps: true)
+        let answer = alert.runModal()  // no Cancel button, so it cannot be dismissed without choosing
+
+        saved.set(answer == .alertFirstButtonReturn ? "english" : answer == .alertSecondButtonReturn ? "thanglish" : "both", forKey: "quipStyle")
+        saved.set(nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "quipName")
+        saved.set(useMine.state == .on && Memoji.importOwn() > 0, forKey: "memojiOwn")
+        MemojiBrain.shared.say(Roast(face: "person_waving", line: Quips.one("Hello, {name}. I live here now", "Vanakkam, {name}. Inime naan inga dhaan")))
     }
 }
