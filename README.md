@@ -66,7 +66,7 @@ A skip lasts the day and only affects the notch. It doesn't touch the calendar o
 
 Open the notch and the calendar is one card: the next meeting, in big text, with how long is left. In the corner, the Memoji waves, ducks out of view and pops back with a new face and a new opinion.
 
-- **142 lines**, most of them Thanglish, picked by how doomed I am.
+- **196 lines**, half English and half Thanglish, picked by how doomed you are.
 - **59 poses**, four ways to leave and four ways to come back.
 - Tap the Memoji to make it swap now. Tap "+N later" for the full day.
 
@@ -74,14 +74,16 @@ Open the notch and the calendar is one card: the next meeting, in big text, with
 
 A small sample of what it says:
 
-| When | It says |
-|---|---|
-| Meeting is hours away | "Future Bala will deal with it" |
-| Under an hour | "Vela paakara maari nadi, Bala" |
-| Under 15 minutes | "Sethaan da sekaru" |
-| During the meeting | "Purinja maari thalai aattu, Bala" |
-| Four or more meetings left | "Forget about touching grass today, Bala" |
-| Nothing left today | "Laptop ah moodu, Bala" |
+| When | In English | In Thanglish |
+|---|---|---|
+| Meeting is hours away | "Future Bala will deal with it" | "Naalaikku paathukalam, Bala" |
+| Under an hour | "Push one commit. Any commit, Bala" | "Vela paakara maari nadi, Bala" |
+| Under 15 minutes | "Too late to fake a fever, Bala" | "Sethaan da sekaru" |
+| During the meeting | "Blink twice if you need help, Bala" | "Purinja maari thalai aattu, Bala" |
+| Four or more meetings left | "Your calendar is a crime scene, Bala" | "Yaaru da idha schedule pannadhu?" |
+| Nothing left today | "Go outside. The sun misses you, Bala" | "Laptop ah moodu, Bala" |
+
+It says your name, not mine. See [It sets itself up](#it-sets-itself-up).
 
 ### 7. Roast mode, battery drama and a pet
 
@@ -101,7 +103,7 @@ A button beside the home icon. Off, it's a sleeping Memoji. Tap it and the Mac s
 
 - On the lock screen, the Memoji stands watch beside the notch and changes pose every minute.
 - Unplugged and down to 10% battery, it stands down by itself.
-- When I unlock: "Ellam safe, Bala. Naan paathukitten".
+- When I unlock: "All safe, Bala. I kept watch", or "Ellam safe, Bala. Naan paathukitten".
 
 Closing the lid still sleeps the Mac. macOS wins that one.
 
@@ -110,6 +112,34 @@ Closing the lid still sleeps the Mac. macOS wins that one.
 ### 9. Lock and unlock sounds
 
 The Mac plays one sound when it locks and another when it unlocks. Bring your own: drop `lock.mp3` and `unlock.mp3` into a `sounds` folder and rebuild. The folder is ignored by git, so your questionable taste stays private.
+
+### 10. It knows what you're watching
+
+Play something on a streaming site and the notch shows the series, season, episode number and episode name, with the show's artwork, where it used to show a big browser logo.
+
+- **Netflix:** series, season, episode, episode name and artwork.
+- **Prime Video, JioHotstar, YouTube and others:** whatever the page shares, which is usually the title and episode.
+- Works in Chrome, Edge and Safari.
+
+It needs one browser setting turned on: **View → Developer → Allow JavaScript from Apple Events**. That lets apps you've approved read what's on your open pages, so only turn it on if you're comfortable with that. So far it has been checked against real Netflix pages only.
+
+### 11. A sound output button
+
+An AirPlay icon beside the song title opens a list of where sound can play: the Mac's speakers, AirPods, AirPlay speakers, a TV. Click one to switch. The icon turns blue when sound is going anywhere other than the Mac.
+
+## It sets itself up
+
+The first time it opens, it asks one question, and you can't skip it.
+
+- **Your name:** it reads it from your Mac and fills it in. Change it if your Mac thinks you're called "admin".
+- **Your Memoji:** it finds the Memoji stickers already on your Mac and offers to use them. Tick the box and your face replaces mine. It only copies them into the app's own folder; nothing leaves your Mac.
+- **Your language:** English, Thanglish, or both. Every line exists in both, in equal numbers.
+
+No files to edit and no scripts to run. To change your answers later, open Settings and click **Name, language and Memoji…**.
+
+Two honest limits:
+- If you've never opened the Memoji sticker picker, macOS hasn't drawn your stickers yet. Open it once in Messages, then run the setup again. Until then you get my Memoji.
+- The darting typing eyes are painted for my face. With your own Memoji, the typing reaction shows the laptop pose without the eye movement.
 
 ## Bugs squashed along the way
 
@@ -120,12 +150,26 @@ The Mac plays one sound when it locks and another when it unlocks. Bring your ow
 | The typing reaction never fired | It waited for 7 key presses a second, which nobody types | Lowered it, and added a normal-typing reaction |
 | Memoji arms and hands cut off | Every pose was zoomed in, then trimmed to its box | No zoom, wider box |
 | Memoji glitched when swapping | The wave animation replayed while the new face came up | Swap the face while it's hidden |
+| Idle Memoji flickered while typing | The reaction flipped at the cut-off as often as once a second, and each flip rebuilt the picture | Reactions hold steady, and the picture ducks, swaps and rises |
 | Banner had empty black space | Both sides were a fixed width | Each side now fits its content, and the notch shifts to stay centred |
 | An update could wipe all this | Auto-update would install the official build | Update checks are off in this build |
 
-## Build it yourself
+## Get it
 
-You need a Mac, Xcode, and a tolerance for being judged by a cartoon.
+**Download:** get [`Interesting-Notch.dmg`](https://github.com/Balaramansethu/Intersting-notch/raw/main/release/Interesting-Notch.dmg), open it, and drag **Interesting Notch** into Applications.
+
+This is a personal build and isn't notarized by Apple, so macOS will object the first time:
+
+1. Open it once. macOS says it can't be opened.
+2. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+
+If macOS says the app is "damaged", run this once and open it again:
+
+```bash
+xattr -cr "/Applications/Interesting Notch.app"
+```
+
+**Or build it yourself.** You need a Mac, Xcode, and a tolerance for being judged by a cartoon.
 
 ```bash
 git clone https://github.com/Balaramansethu/Intersting-notch.git
@@ -133,14 +177,7 @@ cd Intersting-notch
 ./rebuild.sh
 ```
 
-`rebuild.sh` builds the app, signs it locally and installs it to `/Applications`.
-
-**Use your own Memoji.** Mine is in the repo, and it will roast you using my name, which is confusing for everyone.
-
-1. Open Messages and open the Memoji sticker picker once, so macOS saves your poses.
-2. Run `./scripts/import_memoji.sh`.
-3. Run `swift scripts/make_typing_eyes.swift` for the typing eyes. The eye positions are measured for my face, so yours may need the numbers nudged.
-4. Search the code for "Bala" and put your own name in. There are 142 lines waiting to insult you personally.
+`rebuild.sh` builds the app, signs it locally and installs it to `/Applications`. `scripts/make_dmg.sh` packages a DMG.
 
 **Settings worth turning on** in the app: "Show cool face animation while inactive", the calendar, and "Show on lock screen" for the guard.
 
