@@ -8,6 +8,7 @@
 import AppKit
 import Combine
 import Foundation
+import os
 
 final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     // Stub for now to conform with ControllerProtocol
@@ -433,11 +434,23 @@ final class NowPlayingSpotifyFallbackController: MediaControllerProtocol {
 
     init() {
         let systemStates = system?.playbackStatePublisher ?? Just(PlaybackState(bundleIdentifier: "")).eraseToAnyPublisher()
-        cancellable = Publishers.CombineLatest(systemStates, spotify.playbackStatePublisher)
-            .sink { [weak self] sys, spot in
+        cancellable = Publishers.CombineLatest3(systemStates, spotify.playbackStatePublisher, BrowserMedia.shared.info)
+            .sink { [weak self] sys, spot, watching in
                 guard let self else { return }
                 self.usingSpotify = Self.pickSpotify(systemPlaying: sys.isPlaying, spotifyPlaying: spot.isPlaying, wasSpotify: self.usingSpotify)
-                self.state = (self.usingSpotify || self.system == nil) ? spot : sys
+                var next = (self.usingSpotify || self.system == nil) ? spot : sys
+                // Streaming in a browser: show the series and episode instead of the browser's own name and icon.
+                // Not while some other app (say Apple Music) is the one actually playing.
+                let otherAppPlaying = sys.isPlaying && !sys.bundleIdentifier.isEmpty && !BrowserMedia.browserIDs.contains(sys.bundleIdentifier)
+                if !self.usingSpotify, !otherAppPlaying, let watching {
+                    next.bundleIdentifier = watching.browser
+                    next.title = watching.title
+                    next.artist = watching.detail
+                    next.album = ""
+                    next.isPlaying = sys.isPlaying || watching.playing
+                    if let art = watching.artwork { next.artwork = art }
+                }
+                self.state = next
             }
     }
 
@@ -462,5 +475,185 @@ final class NowPlayingSpotifyFallbackController: MediaControllerProtocol {
     func updatePlaybackInfo() async {
         await system?.updatePlaybackInfo()
         if spotify.isActive() { await spotify.updatePlaybackInfo() }
+    }
+}
+
+// MARK: - Custom build: what you're watching in a browser (Netflix, Prime Video, JioHotstar, YouTube, ...)
+
+// BEGIN watch-parse
+struct WatchInfo: Equatable {
+    var browser: String        // bundle id of the browser showing it
+    var title: String          // series, film or video name
+    var detail: String         // "Netflix · S1 E3 · Episode name"
+    var artworkURL: String?
+    var artwork: Data?
+    var playing: Bool
+
+    static let platforms: [(host: String, name: String)] = [
+        ("netflix.com", "Netflix"), ("hotstar.com", "JioHotstar"), ("primevideo.com", "Prime Video"), ("amazon.", "Prime Video"),
+        ("youtube.com", "YouTube"), ("sonyliv.com", "SonyLIV"), ("zee5.com", "ZEE5"), ("aha.video", "aha"), ("sunnxt.com", "Sun NXT"),
+        ("disneyplus.com", "Disney+"), ("max.com", "Max"), ("hulu.com", "Hulu"), ("tv.apple.com", "Apple TV"), ("jiocinema.com", "JioCinema"),
+        ("mxplayer.in", "MX Player"), ("crunchyroll.com", "Crunchyroll"),
+    ]
+
+    static func platform(for url: String) -> String? { platforms.first { url.contains($0.host) }?.name }
+
+    /// "Season 2, Ep. 5 The Name" or "S2:E5 The Name" -> ("S2 E5", "The Name"). Nil if there is no season and episode in it.
+    static func seasonEpisode(in text: String) -> (tag: String, rest: String)? {
+        let pattern = #"S(?:eason)?\s*(\d+)\s*[,:·\-\s]*\s*E(?:p(?:isode)?)?\.?\s*(\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let s = Range(match.range(at: 1), in: text), let e = Range(match.range(at: 2), in: text), let whole = Range(match.range, in: text)
+        else { return nil }
+        let rest = (text[..<whole.lowerBound] + " " + text[whole.upperBound...])
+            .trimmingCharacters(in: CharacterSet(charactersIn: " -–—:·|,").union(.whitespacesAndNewlines))
+        return ("S\(text[s]) E\(text[e])", rest)
+    }
+
+    /// "E16 RAM" -> ("E16", "RAM"), for pages that show an episode number with no season.
+    static func episodeOnly(in text: String) -> (tag: String, rest: String)? {
+        guard let regex = try? NSRegularExpression(pattern: #"^E(?:p(?:isode)?)?\.?\s*(\d+)\b\s*(.*)$"#, options: .caseInsensitive),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let n = Range(match.range(at: 1), in: text), let rest = Range(match.range(at: 2), in: text) else { return nil }
+        return ("E\(text[n])", String(text[rest]).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Strips the site's own wrapping from a tab title: "(3) Some Video - YouTube" -> "Some Video".
+    static func cleanTabTitle(_ title: String, platform: String) -> String {
+        var t = title.replacingOccurrences(of: #"^\(\d+\)\s*"#, with: "", options: .regularExpression)
+        for junk in [" - YouTube", " | Netflix", " - Netflix", "Prime Video: ", "Watch ", " | Prime Video", " - Prime Video", " on JioHotstar", " | JioHotstar", " - JioHotstar", " | \(platform)", " - \(platform)"] {
+            t = t.replacingOccurrences(of: junk, with: "")
+        }
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// `page` is what the in-page reader returned (may be empty when the browser won't let us look inside the page).
+    static func parse(browser: String, url: String, tabTitle: String, page: [String: Any]) -> WatchInfo? {
+        guard let platform = platform(for: url) else { return nil }
+        func s(_ key: String) -> String { ((page[key] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        var title = "", bits = [platform]
+        if !s("show").isEmpty {
+            title = s("show")
+            if !s("season").isEmpty && !s("episode").isEmpty {
+                bits.append("S\(s("season")) E\(s("episode"))")
+                if !s("episodeName").isEmpty { bits.append(s("episodeName")) }
+            } else if let found = seasonEpisode(in: s("sub")) {
+                bits.append(found.tag)
+                if !found.rest.isEmpty { bits.append(found.rest) }
+            } else if let found = episodeOnly(in: s("sub")) {
+                bits.append(found.tag)
+                if !found.rest.isEmpty { bits.append(found.rest) }
+            } else if !s("sub").isEmpty {
+                bits.append(s("sub"))
+            }
+        } else {
+            let raw = s("mt").isEmpty ? cleanTabTitle(tabTitle, platform: platform) : s("mt")
+            if let found = seasonEpisode(in: raw) {
+                title = found.rest.isEmpty ? raw : found.rest
+                bits.append(found.tag)
+            } else {
+                title = raw
+            }
+            if !s("ma").isEmpty && s("ma") != platform { bits.append(s("ma")) }
+        }
+        if title.isEmpty || title == platform { return nil }  // nothing useful: the page only said its own name
+        return WatchInfo(browser: browser, title: title, detail: bits.joined(separator: " · "),
+                         artworkURL: s("art").isEmpty ? nil : s("art"), artwork: nil, playing: (page["playing"] as? Bool) ?? true)
+    }
+}
+// END watch-parse
+
+/// Asks the running browsers which streaming tab is in front and what it is playing.
+final class BrowserMedia: @unchecked Sendable {
+    static let shared = BrowserMedia()
+    let info = CurrentValueSubject<WatchInfo?, Never>(nil)
+
+    static let browserIDs: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac", "com.apple.Safari"]
+    private static let browsers: [(id: String, name: String, safari: Bool)] = [
+        ("com.google.Chrome", "Google Chrome", false), ("com.microsoft.edgemac", "Microsoft Edge", false), ("com.apple.Safari", "Safari", true),
+    ]
+    private var lastGood: [String: WatchInfo] = [:]   // by tab URL: Netflix hides its title when the controls fade
+    private var artCache: [String: Data] = [:]
+    private var blockedUntil: [String: Date] = [:]   // browsers that refused us; don't nag
+
+    /// Runs inside the page. Single quotes only and no backslashes, so it can sit inside an AppleScript string.
+    private static let reader = [
+        "(function(){var o={};",
+        "try{o.playing=Array.prototype.some.call(document.querySelectorAll('video'),function(v){return !v.paused&&!v.ended})}catch(e){}",
+        "try{var m=navigator.mediaSession&&navigator.mediaSession.metadata;if(m){o.mt=m.title;o.ma=m.artist;if(m.artwork&&m.artwork.length){o.art=m.artwork[m.artwork.length-1].src}}}catch(e){}",
+        // Netflix: only its own player knows the season. Browser scripts run sealed off from the page's data, so a
+        // one-line script is run in the page itself and leaves its answer on the page for us to read.
+        "try{if(location.host.indexOf('netflix')>=0){var sc=document.createElement('script');sc.textContent='(function(){var k=[];try{var app=netflix.appContext.state.playerApp;var api=app.getAPI().videoPlayer;var p=api.getVideoPlayerBySessionId(api.getAllPlayerSessionIds()[0]);var id=p.getMovieId();var vm=app.getState().videoPlayer.videoMetadata[id];k=Object.keys(vm||{}).map(function(x){return [x].concat(Object.keys(vm[x]&&typeof vm[x]==typeof {}?vm[x]:{}).slice(0,14)).join()});var md=(vm._metadataObject||vm._metadata).video;var r={show:md.title};var a=md.artwork||md.boxart;if(a&&a.length){r.art=a[0].url}(md.seasons||[]).forEach(function(se){(se.episodes||[]).forEach(function(ep){if(ep.id==id||ep.episodeId==id){r.season=String(se.seq);r.episode=String(ep.seq);r.episodeName=ep.title}})});document.documentElement.dataset.notch=JSON.stringify(r)}catch(e){document.documentElement.dataset.notch=JSON.stringify({err:String(e),keys:k})}})()';document.documentElement.appendChild(sc);sc.remove();var d=document.documentElement.dataset.notch;if(d){var r=JSON.parse(d);if(r.show){o.show=r.show;o.season=r.season;o.episode=r.episode;o.episodeName=r.episodeName;if(r.art){o.art=r.art}}else{o.nfErr=r.err;o.nfKeys=r.keys}}else{o.nfErr='page script blocked'}}}catch(e){o.nfErr=String(e)}",
+        // Netflix fallback: the title shown with the player controls.
+        "try{if(!o.show){var t=document.querySelector('[data-uia=video-title]');if(t){var k=t.children;if(k.length){o.show=k[0].textContent;o.sub=Array.prototype.slice.call(k,1).map(function(x){return x.textContent}).join(' ')}else{o.show=t.textContent}}}}catch(e){}",
+        // Prime Video.
+        "try{if(!o.show){var pt=document.querySelector('.atvwebplayersdk-title-text');if(pt&&pt.textContent){o.show=pt.textContent;var ps=document.querySelector('.atvwebplayersdk-subtitle-text');if(ps){o.sub=ps.textContent}}}}catch(e){}",
+        "return JSON.stringify(o)})()",
+    ].joined()
+
+    private init() {
+        Task.detached { [weak self] in
+            while !Task.isCancelled {
+                await self?.poll()
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+    }
+
+    private func script(for browser: (id: String, name: String, safari: Bool)) -> String {
+        let hosts = WatchInfo.platforms.map { "u contains \"\($0.host)\"" }.joined(separator: " or ")
+        let tab = browser.safari ? "current tab of w" : "active tab of w"
+        let run = browser.safari ? "do JavaScript \"\(Self.reader)\" in t" : "execute t javascript \"\(Self.reader)\""
+        return """
+        tell application "\(browser.name)"
+          repeat with w in windows
+            try
+              set t to \(tab)
+              set u to URL of t
+              if \(hosts) then
+                set j to ""
+                try
+                  set j to (\(run))
+                end try
+                return u & linefeed & (\(browser.safari ? "name" : "title") of t) & linefeed & j
+              end if
+            end try
+          end repeat
+          return ""
+        end tell
+        """
+    }
+
+    private func poll() async {
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        var found: WatchInfo?
+        for browser in Self.browsers where running.contains(browser.id) && (blockedUntil[browser.id] ?? .distantPast) < Date() {
+            guard let reply = try? await AppleScriptHelper.execute(script(for: browser))?.stringValue else {
+                blockedUntil[browser.id] = Date().addingTimeInterval(300)  // not allowed, or the browser is busy
+                continue
+            }
+            let lines = reply.components(separatedBy: "\n")
+            guard lines.count >= 2 else { continue }
+            let page = (lines.count > 2 ? lines[2].data(using: .utf8) : nil).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            if UserDefaults.standard.bool(forKey: "debugBrain") { os_log("%{public}@", "BrowserMedia \(browser.name) | \(lines[1]) | \(lines.count > 2 ? lines[2] : "(no page access)")") }
+            if var info = WatchInfo.parse(browser: browser.id, url: lines[0], tabTitle: lines[1], page: page) {
+                if let art = info.artworkURL { info.artwork = await artwork(art) }
+                lastGood[lines[0]] = info
+                found = info
+            } else if var kept = lastGood[lines[0]] {
+                kept.playing = (page["playing"] as? Bool) ?? kept.playing
+                found = kept
+            }
+            if found != nil { break }
+        }
+        if found != info.value { info.send(found) }
+    }
+
+    private func artwork(_ address: String) async -> Data? {
+        if let cached = artCache[address] { return cached }
+        guard let url = URL(string: address), url.scheme == "https", let (data, _) = try? await URLSession.shared.data(from: url), NSImage(data: data) != nil else { return nil }
+        if artCache.count > 20 { artCache.removeAll() }
+        artCache[address] = data
+        return data
     }
 }
