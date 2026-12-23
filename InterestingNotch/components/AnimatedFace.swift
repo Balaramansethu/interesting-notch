@@ -4,6 +4,8 @@
 // Created by Harsh Vardhan  Goswami  on  04/08/24.
 //
 
+import Combine
+import CoreAudio
 import SwiftUI
 import os
 
@@ -16,16 +18,16 @@ struct MinimalFaceFeatures: View {
         ("memoji_sleeping_face", .breathe, 2.2),
         ("memoji_peekaboo", .bounce, 1.2),
         ("memoji_thinking_face", .tilt, 1.8),
-        ("memoji_face_with_starry_eyes", .bounce, 0.35),
+        ("memoji_face_with_starry_eyes", .bounce, 0.6),
         ("memoji_face_with_rolling_eyes", .tilt, 2.5),
         ("memoji_yawn", .breathe, 1.6),
         ("memoji_wink", .wiggle, 0.6),
         ("memoji_technologist", .breathe, 1.4),
-        ("memoji_person_waving", .wiggle, 0.4),
+        ("memoji_person_waving", .wiggle, 0.6),
         ("memoji_smirk", .tilt, 2.0),
         ("memoji_head_in_clouds", .breathe, 2.4),
         ("memoji_person_meditating", .breathe, 2.8),
-        ("memoji_face_with_party_horn", .bounce, 0.3),
+        ("memoji_face_with_party_horn", .bounce, 0.6),
     ]
     private static let secondsPerMood: UInt64 = 8
 
@@ -57,6 +59,7 @@ struct MinimalFaceFeatures: View {
             .resizable()
             .interpolation(.high)
             .scaledToFit()
+            .padding(.vertical, motion == .bounce ? 2 : 0)  // room to bounce, so the frame never slices the head
             .scaleEffect(motion == .breathe && swing ? 1.06 : 1.0)
             .rotationEffect(.degrees(rotation))  // turns around its middle, so the head doesn't swing sideways under the notch
             .offset(y: motion == .bounce ? (swing ? -2 : 2) : 0)
@@ -95,7 +98,7 @@ struct MinimalFaceFeatures: View {
     private static func movement(for name: String) -> (Motion, Double) {
         if name == "typing" { return (.still, 1) }  // only the eyes move
         if let mood = moods.first(where: { $0.0 == name }) { return (mood.1, mood.2) }
-        return name == "memoji_surprise" ? (.bounce, 0.25) : (.breathe, 1.6)  // other reactions
+        return name == "memoji_surprise" ? (.bounce, 0.4) : (.breathe, 1.6)  // other reactions
     }
 
     static func trace(_ what: String) {
@@ -740,6 +743,19 @@ enum Memoji {
         return Image(asset)
     }
 
+    private static var heads: [String: CGImage] = [:]
+
+    /// The same picture as `image`, as a CGImage for drawing the dancer's head. Always the same object for the
+    /// same name, because the drawing code analyses a head picture once and remembers it by identity.
+    static func cgImage(_ asset: String) -> CGImage? {
+        let key = (usingOwn ? "own:" : "") + asset
+        if let hit = heads[key] { return hit }
+        let picture = (usingOwn ? own(String(asset.dropFirst("memoji_".count))) : nil) ?? NSImage(named: asset)
+        guard let made = picture?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        heads[key] = made
+        return made
+    }
+
     private static func own(_ pose: String) -> NSImage? {
         if let hit = cache[pose] { return hit }
         guard let picture = decoded(folder.appendingPathComponent(pose + ".png")) else { return nil }
@@ -803,6 +819,7 @@ enum Memoji {
             if (try? FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(pose + ".png"))) != nil { copied += 1 }
         }
         cache = [:]
+        heads = [:]
         if copied > 0 { UserDefaults.standard.set(true, forKey: "memojiOwn"); warmUp() }
         return copied
     }
@@ -854,5 +871,288 @@ enum Setup {
         saved.set(false, forKey: "memojiOwn")
         if useMine.state == .on { Memoji.importOwn() }  // turns it on and gets the pictures ready if any were copied
         MemojiBrain.shared.say(Roast(face: "person_waving", line: Quips.one("Hello, {name}. I live here now", "Vanakkam, {name}. Inime naan inga dhaan")))
+    }
+}
+
+// MARK: - Custom build: a Memoji that dances to the music, on the real beat
+
+// BEGIN beat-tracker
+/// Finds the beat in a stream of loudness readings and keeps a steady beat clock running.
+/// Pure logic, no audio code, so it can be tested with a made-up drum track.
+struct BeatTracker {
+    private(set) var period = 0.5      // seconds per beat (starts at 120 BPM until the music says otherwise)
+    private(set) var level = 0.0       // how loud it is right now, 0...1, smoothed
+    private(set) var locked = false    // true once a tempo has been measured from real hits
+    private var beats = 0.0            // the clock: whole numbers are beats
+    private var pending = 0.0          // correction still to be eased in, in beats
+    private var lastTime: Double?
+    private var average = 0.0, previous = 0.0, lastHit = -10.0
+    private var gaps: [Double] = []
+    private var offBeatHits = 0
+
+    /// One block of audio. `bass` is the energy of the low end, `loud` the overall loudness, `t` a clock in seconds.
+    mutating func feed(bass: Double, loud: Double, at t: Double) {
+        level += (min(1, loud * 5) - level) * 0.08
+        let isHit = bass > average * 1.7 + 1e-7 && bass > previous && t - lastHit > 0.24 && loud > 0.004
+        average += (bass - average) * 0.03
+        previous = bass
+        guard isHit else { return }
+
+        var gap = t - lastHit
+        lastHit = t
+        if gap < 2 {
+            while gap < 0.36 { gap *= 2 }     // fold into 83-166 beats a minute, where most music sits
+            while gap >= 0.72 { gap /= 2 }
+            gaps.append(gap)
+            if gaps.count > 16 { gaps.removeFirst() }
+            if gaps.count >= 4 {
+                period += (gaps.sorted()[gaps.count / 2] - period) * 0.25
+                locked = true
+            }
+        }
+        // Ease the clock so that a beat lands on this hit.
+        advance(to: t)
+        let off = beats - beats.rounded()     // -0.5...0.5: how far this hit is from the nearest beat
+        if abs(off) < 0.25 {
+            pending -= off * 0.5
+            offBeatHits = 0
+        } else {
+            offBeatHits += 1                  // hits keep landing between beats: the clock is half a beat out
+            if offBeatHits >= 4 { pending -= off; offBeatHits = 0 }
+        }
+    }
+
+    /// The beat clock at time `t`. It only ever moves forward, so motion driven by it never jumps back.
+    mutating func beat(at t: Double) -> Double {
+        advance(to: t)
+        return beats
+    }
+
+    private mutating func advance(to t: Double) {
+        guard let last = lastTime else { lastTime = t; return }
+        let dt = max(0, min(0.25, t - last))
+        lastTime = t
+        let step = dt / period
+        let ease = max(pending * min(1, dt / 0.15), -0.6 * step)  // slow down at most, never run backwards
+        pending -= ease
+        beats += step + ease
+    }
+}
+// END beat-tracker
+
+/// Listens to what the Mac is playing and feeds the beat tracker. macOS asks once for "System Audio Recording".
+/// Only loudness numbers are worked out from the sound; nothing is stored or sent anywhere.
+final class BeatListener: @unchecked Sendable {
+    static let shared = BeatListener()
+
+    private var lock = os_unfair_lock()
+    private var tracker = BeatTracker()
+    private var hearing = false
+    private var tap = AudioObjectID(kAudioObjectUnknown)
+    private var device = AudioObjectID(kAudioObjectUnknown)
+    private var proc: AudioDeviceIOProcID?
+    private var lowPass: Float = 0
+    private let queue = DispatchQueue(label: "interestingnotch.beat", qos: .userInteractive)      // audio arrives here
+    private let setup = DispatchQueue(label: "interestingnotch.beat.setup", qos: .utility)     // starting and stopping: may wait on the permission prompt
+
+    /// The beat clock, loudness (0...1), whether a tempo was found, and whether any sound is arriving.
+    func now(at t: Double) -> (beat: Double, level: Double, locked: Bool, hearing: Bool, bpm: Double) {
+        os_unfair_lock_lock(&lock)
+        defer { os_unfair_lock_unlock(&lock) }
+        return (tracker.beat(at: t), tracker.level, tracker.locked, hearing, 60 / tracker.period)
+    }
+
+    func start() { setup.async { self.open() } }
+    func stop() { setup.async { self.close() } }
+
+    private func open() {
+        guard proc == nil else { return }
+        guard #available(macOS 14.2, *) else { return }  // older macOS cannot listen: the dance keeps a steady groove
+        func note(_ step: String, _ status: OSStatus) {
+            if UserDefaults.standard.bool(forKey: "debugBrain") { os_log("%{public}@", "BeatListener \(step): \(status)") }
+        }
+        // A tap on everything the Mac plays, left audible as normal.
+        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+        description.uuid = UUID()
+        description.isPrivate = true
+        description.muteBehavior = .unmuted
+        var status = AudioHardwareCreateProcessTap(description, &tap)
+        note("create tap", status)
+        guard status == noErr, let output = Self.outputUID() else { return close() }
+        // A tap can only be read through a private device that contains it.
+        let settings: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "Interesting Notch beat tap",
+            kAudioAggregateDeviceUIDKey: UUID().uuidString,
+            kAudioAggregateDeviceMainSubDeviceKey: output,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: true,
+            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: output]],
+            kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]],
+        ]
+        status = AudioHardwareCreateAggregateDevice(settings as CFDictionary, &device)
+        note("create device", status)
+        guard status == noErr else { return close() }
+        var frames: UInt32 = 512  // about a hundredth of a second per block, which the tracker's timing assumes
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyBufferFrameSize, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames)
+        status = AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue, { [weak self] _, input, _, _, _ in self?.hear(input) })
+        note("create reader", status)
+        guard status == noErr, let proc else { return close() }
+        status = AudioDeviceStart(device, proc)
+        note("start", status)
+        if status != noErr { close() }
+    }
+
+    private func close() {
+        if let proc { AudioDeviceStop(device, proc); AudioDeviceDestroyIOProcID(device, proc) }
+        proc = nil
+        if device != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(device); device = AudioObjectID(kAudioObjectUnknown) }
+        if #available(macOS 14.2, *), tap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap) }
+        tap = AudioObjectID(kAudioObjectUnknown)
+        os_unfair_lock_lock(&lock)
+        hearing = false
+        os_unfair_lock_unlock(&lock)
+    }
+
+    private func hear(_ input: UnsafePointer<AudioBufferList>) {
+        var total: Float = 0, low: Float = 0, count = 0
+        for buffer in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)) {
+            guard let data = buffer.mData else { continue }
+            let n = Int(buffer.mDataByteSize) / MemoryLayout<Float32>.size
+            let samples = data.bindMemory(to: Float32.self, capacity: n)
+            for i in 0..<n {
+                let x = samples[i]
+                lowPass += 0.02 * (x - lowPass)  // keeps the bass, where the kick drum lives
+                low += lowPass * lowPass
+                total += x * x
+            }
+            count += n
+        }
+        guard count > 0 else { return }
+        let loud = Double((total / Float(count)).squareRoot())
+        os_unfair_lock_lock(&lock)
+        tracker.feed(bass: Double(low / Float(count)), loud: loud, at: ProcessInfo.processInfo.systemUptime)
+        if loud > 0.0005 { hearing = true }
+        os_unfair_lock_unlock(&lock)
+    }
+
+    private static func outputUID() -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var id = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id) == noErr else { return nil }
+        address.mSelector = kAudioDevicePropertyDeviceUID
+        var uid: Unmanaged<CFString>?
+        size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &uid) == noErr, let uid else { return nil }
+        return uid.takeRetainedValue() as String
+    }
+}
+
+/// Picks dance moves to suit the music and blends from one into the next. The moves, the skeleton and the
+/// drawing live in Dance.swift, which is generated from the dance lab.
+@MainActor
+final class Choreographer {
+    static let shared = Choreographer()
+
+    private typealias Playing = (phrase: DancePhrase, start: CGFloat)
+    private var picker = DancePicker(seed: .random(in: .min ... .max))
+    private var current: Playing?
+    private var previous: Playing?
+    private var until: CGFloat = 0
+    private var newSong = false, bigHit = false
+    private var usual = 0.0            // the loudness of the last few seconds, to notice a jump
+    private(set) var face = "happy"
+    private var rest: CGFloat = 1      // 1 = standing still (paused), 0 = dancing; eased, so it never snaps
+    private var lastTime = 0.0, lastLog = 0.0
+    private var watching: AnyCancellable?, songs: AnyCancellable?
+
+    private static let blend: CGFloat = 0.5   // beats taken to flow out of one move into the next
+    // Head-only pictures: a face with hands or a body in it would not sit on the dancer's shoulders.
+    private static let lively = ["big_happy", "wink", "tongue_out", "face_with_starry_eyes", "face_with_tears_of_joy",
+                                 "winking_face_with_stuck_out_tongue", "smiling_face_with_heart_shaped_eyes", "surprise"]
+    private static let mellow = ["happy", "pleasant_neutral", "one_raised_eyebrow", "front_pucker", "pursed_lips",
+                                 "smiling_face_with_smiling_eyes_and_three_hearts", "grizzled"]
+
+    private init() {
+        // Listen only while something is playing.
+        watching = MusicManager.shared.$isPlaying.removeDuplicates().sink { playing in
+            playing ? BeatListener.shared.start() : BeatListener.shared.stop()
+        }
+        songs = MusicManager.shared.$songTitle.removeDuplicates().dropFirst().sink { [weak self] _ in self?.newSong = true }
+    }
+
+    func pose(at t: Double, playing: Bool) -> DancePose {
+        let heard = BeatListener.shared.now(at: t)
+        if UserDefaults.standard.bool(forKey: "debugBrain"), t - lastLog > 2 {
+            lastLog = t
+            os_log("%{public}@", "Beat hearing=\(heard.hearing) locked=\(heard.locked) bpm=\(Int(heard.bpm)) level=\(String(format: "%.2f", heard.level)) move=\(current?.phrase.look ?? "-")")
+        }
+        let dt = CGFloat(min(0.1, max(0, t - lastTime)))
+        lastTime = t
+        rest += ((playing ? 0 : 1) - rest) * min(1, dt * 4)
+
+        let b = CGFloat(heard.beat)
+        // A jump in loudness or a new song cuts the phrase short at the next beat, once the last change has settled.
+        if heard.hearing, heard.level > usual + 0.22, picker.accentReady { bigHit = true }
+        usual += (heard.level - usual) * Double(dt) / 4
+        if newSong || bigHit, let current { until = min(until, max(b, current.start + 1).rounded(.up)) }
+        if current == nil || b >= until { choose(at: b, level: heard.level) }
+        guard let current else { return .standing }
+        var pose = current.phrase.pose(at: b - current.start)
+        if let previous, b - current.start < Self.blend {
+            let u = (b - current.start) / Self.blend, before = previous.phrase.pose(at: b - previous.start)
+            pose = .mix(before, pose.unwound(toward: before), u * u * (3 - 2 * u))
+        }
+        if rest > 0.001 {  // paused: settle into standing, breathing a little
+            var idle = DancePose.standing
+            idle.pelvisY = -0.012 + 0.008 * CGFloat(sin(t * 2))
+            pose = .mix(pose, idle.unwound(toward: pose), rest)
+        }
+        return pose
+    }
+
+    private func choose(at b: CGFloat, level: Double) {
+        let phrase = picker.next(level: level, hit: newSong || bigHit), start = b.rounded(.down)
+        (newSong, bigHit) = (false, false)
+        previous = current
+        current = (phrase, start)
+        until = start + phrase.beats
+        let tier = DancePicker.tier(level)
+        face = (tier == 2 ? Self.lively : tier == 1 ? Self.lively + Self.mellow : Self.mellow).randomElement() ?? "happy"
+    }
+}
+
+/// The dancer beside the notch while music plays.
+struct DancingMemoji: View {
+    static let width: CGFloat = 48
+    let height: CGFloat
+    @ObservedObject private var music = MusicManager.shared
+    @ObservedObject private var dancer = Dancer3D.shared
+
+    var body: some View {
+        Group {
+            switch dancer.state {
+            case .loading: Color.clear
+            case .ready: Dancer3DView()
+            case .unavailable: flat
+            }
+        }
+        .frame(width: Self.width, height: height)
+    }
+
+    /// The drawn 2D dancer, for a Mac where the 3D one cannot run.
+    private var flat: some View {
+        TimelineView(.animation) { _ in
+            let pose = Choreographer.shared.pose(at: ProcessInfo.processInfo.systemUptime, playing: music.isPlaying)
+            let head = Memoji.cgImage("memoji_" + Choreographer.shared.face)
+            Canvas { context, size in
+                context.withCGContext { cg in
+                    cg.translateBy(x: 0, y: size.height)   // the dancer is drawn with y going up
+                    cg.scaleBy(x: 1, y: -1)
+                    drawDancer(pose, in: cg, stage: DanceStage(rect: CGRect(origin: .zero, size: size)), head: head)
+                }
+            }
+        }
     }
 }

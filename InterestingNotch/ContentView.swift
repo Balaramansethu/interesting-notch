@@ -74,7 +74,22 @@ struct ContentView: View {
             && !coordinator.expandingView.show && vm.notchState == .closed && !vm.hideOnClosed
     }
 
+    /// Custom: the Memoji dances for music apps only. Sound from a browser (Netflix, YouTube) keeps the plain bars.
+    private var dancerOn: Bool {
+        let app = (musicManager.bundleIdentifier ?? "").lowercased()
+        let browsers = ["chrome", "edgemac", "safari", "firefox", "brave", "thebrowser", "opera", "vivaldi"]
+        return useMusicVisualizer && !browsers.contains { app.contains($0) }
+    }
+
+    /// Custom: the music display is the thing showing, with the dancer on its right.
+    private var dancerShowing: Bool {
+        dancerOn && vm.notchState == .closed && (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
+            && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
+            && meetingCountdown.next == nil && visibleRoast == nil && !guardShowing
+    }
+
     private var roastOffset: CGFloat {
+        if dancerShowing { return (DancingMemoji.width - max(0, vm.effectiveClosedNotchHeight - 12)) / 2 }
         if guardShowing {
             let ears = GuardView.ears(height: vm.effectiveClosedNotchHeight)
             return (ears.right - ears.left) / 2
@@ -104,6 +119,7 @@ struct ContentView: View {
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
         {
             chinWidth += (2 * max(0, vm.effectiveClosedNotchHeight - 12) + 20)
+            if dancerOn { chinWidth += DancingMemoji.width - max(0, vm.effectiveClosedNotchHeight - 12) }  // custom: room for the dancer
         } else if !coordinator.expandingView.show && vm.notchState == .closed
             && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace]
             && !vm.hideOnClosed
@@ -156,6 +172,7 @@ struct ContentView: View {
                     .offset(x: roastOffset)
                     .animation(.smooth, value: visibleRoast)
                     .animation(.smooth, value: guardShowing)
+                    .animation(.smooth, value: dancerShowing)
                     .conditionalModifier(true) { view in
                         let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.8, blendDuration: 0)
                         let closeAnimation = Animation.spring(response: 0.45, dampingFraction: 1.0, blendDuration: 0)
@@ -502,13 +519,12 @@ struct ContentView: View {
                 )
 
             HStack {
-                if useMusicVisualizer {
+                if dancerOn {
+                    // custom: the Memoji dances to the real beat where the random bars used to be
+                    DancingMemoji(height: vm.effectiveClosedNotchHeight)
+                } else if useMusicVisualizer {
                     Rectangle()
-                        .fill(
-                            Defaults[.coloredSpectrogram]
-                                ? Color(nsColor: musicManager.avgColor).gradient
-                                : Color.gray.gradient
-                        )
+                        .fill(Defaults[.coloredSpectrogram] ? Color(nsColor: musicManager.avgColor).gradient : Color.gray.gradient)
                         .frame(width: 50, alignment: .center)
                         .matchedGeometryEffect(id: "spectrum", in: albumArtNamespace)
                         .mask {
@@ -521,15 +537,8 @@ struct ContentView: View {
                 }
             }
             .frame(
-                width: max(
-                    0,
-                    vm.effectiveClosedNotchHeight - 12
-                        + gestureProgress / 2
-                ),
-                height: max(
-                    0,
-                    vm.effectiveClosedNotchHeight - 12
-                ),
+                width: dancerOn ? DancingMemoji.width : max(0, vm.effectiveClosedNotchHeight - 12 + gestureProgress / 2),
+                height: dancerOn ? vm.effectiveClosedNotchHeight : max(0, vm.effectiveClosedNotchHeight - 12),
                 alignment: .center
             )
         }

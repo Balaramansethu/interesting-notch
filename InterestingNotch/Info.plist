@@ -7,6 +7,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Interesting Notch listens to the music your Mac is playing to find the beat, so your Memoji can dance in time. Only loudness is measured. Nothing is recorded or sent anywhere.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>

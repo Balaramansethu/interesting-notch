@@ -96,6 +96,10 @@
 		14D570B92C5E98A20011E668 /* drop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570B82C5E98A20011E668 /* drop.swift */; };
 		14D570BC2C5E98EB0011E668 /* generic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570BB2C5E98EB0011E668 /* generic.swift */; };
 		14D570C02C5EA5870011E668 /* AnimatedFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570BF2C5EA5870011E668 /* AnimatedFace.swift */; };
+		DA2CE0022F10000000DA2CE1 /* Dance.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2CE0012F10000000DA2CE1 /* Dance.swift */; };
+		DA2CE0162F10000000DA2CE1 /* Dancer3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2CE0152F10000000DA2CE1 /* Dancer3D.swift */; };
+		DA2CE0182F10000000DA2CE1 /* DancePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2CE0172F10000000DA2CE1 /* DancePicker.swift */; };
+		DA2CE0122F10000000DA2CE1 /* MemojiDancer3D.m in Sources */ = {isa = PBXBuildFile; fileRef = DA2CE0112F10000000DA2CE1 /* MemojiDancer3D.m */; };
 		14D570C22C5EAFBF0011E668 /* EmptyState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570C12C5EAFBF0011E668 /* EmptyState.swift */; };
 		14D570C62C5F38210011E668 /* BoringHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570C52C5F38210011E668 /* BoringHeader.swift */; };
 		14D570C92C5F38890011E668 /* BoringViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570C82C5F38890011E668 /* BoringViewModel.swift */; };
@@ -266,6 +270,12 @@
 		14D570B82C5E98A20011E668 /* drop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = drop.swift; sourceTree = "<group>"; };
 		14D570BB2C5E98EB0011E668 /* generic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = generic.swift; sourceTree = "<group>"; };
 		14D570BF2C5EA5870011E668 /* AnimatedFace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimatedFace.swift; sourceTree = "<group>"; };
+		DA2CE0012F10000000DA2CE1 /* Dance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dance.swift; sourceTree = "<group>"; };
+		DA2CE0152F10000000DA2CE1 /* Dancer3D.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dancer3D.swift; sourceTree = "<group>"; };
+		DA2CE0172F10000000DA2CE1 /* DancePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DancePicker.swift; sourceTree = "<group>"; };
+		DA2CE0112F10000000DA2CE1 /* MemojiDancer3D.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MemojiDancer3D.m; sourceTree = "<group>"; };
+		DA2CE0132F10000000DA2CE1 /* MemojiDancer3D.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MemojiDancer3D.h; sourceTree = "<group>"; };
+		DA2CE0142F10000000DA2CE1 /* InterestingNotch-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "InterestingNotch-Bridging-Header.h"; sourceTree = "<group>"; };
 		14D570C12C5EAFBF0011E668 /* EmptyState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyState.swift; sourceTree = "<group>"; };
 		14D570C52C5F38210011E668 /* BoringHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoringHeader.swift; sourceTree = "<group>"; };
 		14D570C82C5F38890011E668 /* BoringViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoringViewModel.swift; sourceTree = "<group>"; };
@@ -497,6 +507,12 @@
 				9A0887332C7AFF7E00C160EA /* Tabs */,
 				B186542E2C6F453B000B926A /* Music */,
 				14D570BF2C5EA5870011E668 /* AnimatedFace.swift */,
+				DA2CE0012F10000000DA2CE1 /* Dance.swift */,
+				DA2CE0152F10000000DA2CE1 /* Dancer3D.swift */,
+				DA2CE0172F10000000DA2CE1 /* DancePicker.swift */,
+				DA2CE0112F10000000DA2CE1 /* MemojiDancer3D.m */,
+				DA2CE0132F10000000DA2CE1 /* MemojiDancer3D.h */,
+				DA2CE0142F10000000DA2CE1 /* InterestingNotch-Bridging-Header.h */,
 				14288DE72C6E01C800B9F80C /* ProgressIndicator.swift */,
 				14D570C12C5EAFBF0011E668 /* EmptyState.swift */,
 				B17266E22C65F7FB0031BA0D /* WhatsNewView.swift */,
@@ -924,6 +940,10 @@
 				1113ABD02E80E6BB00EC13B2 /* ThumbnailService.swift in Sources */,
 				11CFC65B2E097E9D00748C80 /* WelcomeView.swift in Sources */,
 				14D570C02C5EA5870011E668 /* AnimatedFace.swift in Sources */,
+				DA2CE0022F10000000DA2CE1 /* Dance.swift in Sources */,
+				DA2CE0162F10000000DA2CE1 /* Dancer3D.swift in Sources */,
+				DA2CE0182F10000000DA2CE1 /* DancePicker.swift in Sources */,
+				DA2CE0122F10000000DA2CE1 /* MemojiDancer3D.m in Sources */,
 				B1D6FD432C6603730015F173 /* SoftwareUpdater.swift in Sources */,
 				111BE9952ECF2DF40079DD4E /* DragDetector.swift in Sources */,
 				B1D365D02C6A9A6C0047BDBC /* SystemEventIndicatorModifier.swift in Sources */,
@@ -1257,11 +1277,16 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 2.7.2;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lsqlite3",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.interestingnotch.app;
 				PRODUCT_MODULE_NAME = InterestingNotch;
 				PRODUCT_NAME = "Interesting Notch";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "InterestingNotch/components/InterestingNotch-Bridging-Header.h";
 				SWIFT_STRICT_CONCURRENCY = targeted;
 				SWIFT_VERSION = 5.0;
 				SYSTEM_FRAMEWORK_SEARCH_PATHS = (
@@ -1311,11 +1336,16 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 2.7.2;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lsqlite3",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.interestingnotch.app;
 				PRODUCT_MODULE_NAME = InterestingNotch;
 				PRODUCT_NAME = "Interesting Notch";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "InterestingNotch/components/InterestingNotch-Bridging-Header.h";
 				SWIFT_STRICT_CONCURRENCY = targeted;
 				SWIFT_VERSION = 5.0;
 				SYSTEM_FRAMEWORK_SEARCH_PATHS = (
