@@ -202,4 +202,26 @@ gif("guard", [
     (banner("thumbs_up", "Ellam safe, Bala. Naan paathukitten", caption: "you unlock. it reports in."), 2.2),
 ])
 
+// 9. The dancer: real frames of the 3D figure, small beside the notch as in the app, and zoomed in below.
+// shortcut: the frames come from the private dance lab (DANCE_FRAMES=<folder of f000.png…>); without it dance.gif is left as it is.
+if let dir = ProcessInfo.processInfo.environment["DANCE_FRAMES"] {
+    let files = try! FileManager.default.contentsOfDirectory(atPath: dir).filter { $0.hasSuffix(".png") }.sorted()
+    let DH: CGFloat = 270
+    gif("dance", files.map { file in
+        let dancer = NSImage(contentsOfFile: "\(dir)/\(file)")!
+        return (frame(W, DH) {
+            fill(wall, NSRect(x: 0, y: 0, width: W, height: DH), radius: 12)
+            let x0 = W / 2 - cam / 2 - 50, y = DH - notchH
+            fill(.black, NSRect(x: x0, y: y, width: cam + 100, height: notchH + 12), radius: 12)
+            fill(NSColor(red: 0.18, green: 0.36, blue: 0.34, alpha: 1), NSRect(x: x0 + 11, y: y + 5, width: 26, height: 26), radius: 6)
+            text("♪", x0 + 18, y + 9, size: 14, weight: .bold, color: NSColor(red: 0.62, green: 0.88, blue: 0.8, alpha: 1))
+            dancer.draw(in: NSRect(x: W / 2 + cam / 2 + 8, y: y + 1, width: 34, height: 34))
+            fill(.black, NSRect(x: W / 2 - 95, y: 34, width: 190, height: 186), radius: 18)
+            dancer.draw(in: NSRect(x: W / 2 - 90, y: 37, width: 180, height: 180))
+            let caption = "music on: the bars are gone, the Memoji dances (zoomed in below)"
+            text(caption, (W - width(caption, size: 12)) / 2, 11, size: 12, color: NSColor(white: 0.78, alpha: 1))
+        }, 1.0 / 12)
+    })
+}
+
 print("made \(try! FileManager.default.contentsOfDirectory(atPath: "media").filter { $0.hasSuffix(".gif") }.count) gifs")

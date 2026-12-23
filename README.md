@@ -12,7 +12,7 @@
 
 Interesting Notch puts your Memoji in the MacBook notch. It watches you type, counts down to your meetings, roasts you when you slack off, and guards the laptop while your work runs overnight.
 
-> **About the GIFs:** they are drawn from the app's own Memoji art by [`scripts/make_readme_gifs.swift`](scripts/make_readme_gifs.swift). They show what each feature does, but they are illustrations, not screen recordings.
+> **About the GIFs:** they are drawn from the app's own Memoji art by [`scripts/make_readme_gifs.swift`](scripts/make_readme_gifs.swift). They show what each feature does, but they are illustrations, not screen recordings. The dancer GIF is the one exception: it is the real 3D figure, drawn by the same code the app uses.
 
 ## What it does
 
@@ -125,6 +125,22 @@ It needs one browser setting turned on: **View → Developer → Allow JavaScrip
 
 An AirPlay icon beside the song title opens a list of where sound can play: the Mac's speakers, AirPods, AirPlay speakers, a TV. Click one to switch. The icon turns blue when sound is going anywhere other than the Mac.
 
+### 12. A Memoji that actually dances
+
+Play music and the wiggly bars beside the notch are gone. In their place, the Memoji stands up as a full 3D figure, in a hoodie, jeans and sneakers, and dances to the song.
+
+- **It listens.** It finds the beat of whatever the Mac is playing and steps on it. Quiet song, calm moves. Loud song, it goes for it.
+- **45 moves and 5 quick accents:** moonwalk, body roll, spins, high kicks, jump turns, and a few with a Tamil accent: vesti step, whistle podu, parai bounce and kuthu throw.
+- **It doesn't repeat itself.** A move never plays twice in a row and stays away for at least nine steps. Each time it returns it is changed: mirrored, with another move's arms, or facing a new way. A simulated half hour produced over 400 different looks.
+- **Music apps only.** Sound from a browser keeps the plain bars, so it won't dance through your Netflix.
+
+<p align="center"><img src="media/dance.gif" alt="Music playing: the full-body 3D Memoji dances beside the notch, with a zoomed-in view below" width="600"></p>
+
+The honest part:
+- The body is fitted to one outfit, the hooded top my Memoji wears. If your Memoji wears something else, or you have none, you get a simpler drawn dancer doing the same moves.
+- To hear the beat, macOS asks for permission to record system audio. Say no and it still dances, at a steady 120 beats a minute.
+- The 3D figure is drawn by Apple's own Memoji engine, which Apple doesn't document. A macOS update could break it; if it does, the drawn dancer takes over.
+
 ## It sets itself up
 
 The first time it opens, it asks one question, and you can't skip it.
@@ -152,6 +168,8 @@ Two honest limits:
 | Idle Memoji flickered while typing | The reaction flipped at the cut-off as often as once a second, and each flip rebuilt the picture | Reactions hold steady, and the picture ducks, swaps and rises |
 | Your own Memoji blinked on every swap | Each picture was read from a file the first time it was shown | Every pose is prepared ahead of time at launch |
 | Idle Memoji's head slid under the notch | It tilted too far, pivoting from its base | Half the tilt, turning around its middle |
+| A bouncing Memoji got its head sliced | The fastest faces bounced three times a second, past the edge of their box | Slower bounce, and room to move |
+| The dancer's knees bowed outward | The moves were written for a flat drawing with no depth | Knees now bend forward, like knees |
 | Settings vanished after the rename | A new app ID makes macOS treat it as a new app | Nothing to fix in the app; turn your settings back on once |
 | Banner had empty black space | Both sides were a fixed width | Each side now fits its content, and the notch shifts to stay centred |
 | An update could wipe all this | Auto-update would install the official build | Update checks are off in this build |
@@ -181,7 +199,7 @@ cd Intersting-notch
 
 `rebuild.sh` builds the app, signs it locally and installs it to `/Applications`. `scripts/make_dmg.sh` packages a DMG.
 
-**Settings worth turning on** in the app: "Show cool face animation while inactive", the calendar, and "Show on lock screen" for the guard.
+**Settings worth turning on** in the app: "Show cool face animation while inactive", "Use music visualizer spectrogram" (that is the dancer), the calendar, and "Show on lock screen" for the guard.
 
 ## Fine print
 
