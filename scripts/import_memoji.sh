@@ -2,7 +2,7 @@
 # Copies your own Memoji sticker poses from this Mac into the app's images, replacing the ones in the repo.
 # Stickers appear in the folder below after you open the Memoji sticker picker in Messages once.
 set -euo pipefail
-cd "$(dirname "$0")/../boringNotch/Assets.xcassets"
+cd "$(dirname "$0")/../InterestingNotch/Assets.xcassets"
 stickers="$HOME/Library/Application Support/Animoji/Stickers"
 id="${1:-$(ls "$stickers" | grep -E '^[0-9A-F-]{36}_' | head -1 | cut -c1-36)}"  # pass a Memoji id to pick another one
 for f in "$stickers/$id"_*.png; do

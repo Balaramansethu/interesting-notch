@@ -2,7 +2,7 @@ import AppKit
 // Repaints only the eyes of the "technologist" pose so they look down at the laptop, in three frames
 // (centre, left, right) used for the typing reaction. Run from the repo root: swift scripts/make_typing_eyes.swift
 // The eye positions are measured for one Memoji; a different face may need the numbers below adjusted.
-let assets = "boringNotch/Assets.xcassets/"
+let assets = "InterestingNotch/Assets.xcassets/"
 let src = NSImage(contentsOfFile: assets + "memoji_technologist.imageset/technologist.png")!
 let crop = NSRect(x: 90, y: 420 - 320, width: 240, height: 180)  // face and top of laptop, bottom-up coords
 func frame(_ name: String, dx: CGFloat) {

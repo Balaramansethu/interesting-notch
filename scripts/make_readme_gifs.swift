@@ -4,7 +4,7 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-let assets = "boringNotch/Assets.xcassets/"
+let assets = "InterestingNotch/Assets.xcassets/"
 func memoji(_ name: String) -> NSImage { NSImage(contentsOfFile: "\(assets)memoji_\(name).imageset/\(name).png")! }
 let amber = NSColor(red: 0.96, green: 0.73, blue: 0.26, alpha: 1)
 let cream = NSColor(red: 0.91, green: 0.84, blue: 0.66, alpha: 1)

@@ -1,0 +1,723 @@
+//
+//  NotchHomeView.swift
+//  InterestingNotch
+//
+//  Created by Hugo Persson on 2024-08-18.
+//  Modified by Harsh Vardhan Goswami & Richard Kunkli & Mustafa Ramadan
+//
+
+import Combine
+import Defaults
+import CoreAudio
+import SwiftUI
+
+// MARK: - Music Player Components
+
+struct MusicPlayerView: View {
+    @EnvironmentObject var vm: BoringViewModel
+    let albumArtNamespace: Namespace.ID
+
+    var body: some View {
+        HStack {
+            AlbumArtView(vm: vm, albumArtNamespace: albumArtNamespace).padding(.all, 5)
+            MusicControlsView().drawingGroup().compositingGroup()
+        }
+    }
+}
+
+struct AlbumArtView: View {
+    @ObservedObject var musicManager = MusicManager.shared
+    @ObservedObject var vm: BoringViewModel
+    let albumArtNamespace: Namespace.ID
+
+    var body: some View {
+        let cornerRadius = Defaults[.cornerRadiusScaling]
+            ? MusicPlayerImageSizes.cornerRadiusInset.opened
+            : MusicPlayerImageSizes.cornerRadiusInset.closed
+
+        Button(action: musicManager.openMusicApp) {
+            ZStack(alignment: .bottomTrailing) {
+                artwork(cornerRadius: cornerRadius)
+                    .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
+                    .overlay(glowOverlay(cornerRadius: cornerRadius))
+                    .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+
+                appIconOverlay
+            }
+        }
+        .buttonStyle(.plain)
+        // simple scale animation instead of custom PhaseAnimator
+        .scaleEffect(musicManager.isPlaying ? 1.03 : 1.0)
+        .animation(.spring(response: 0.4, dampingFraction: 0.75, blendDuration: 0), value: musicManager.isPlaying)
+    }
+
+    private func artwork(cornerRadius: CGFloat) -> some View {
+        GeometryReader { geo in
+            Image(nsImage: musicManager.albumArt)
+                .resizable()
+                .scaledToFill()
+                .frame(width: geo.size.width, height: geo.size.width)
+                .clipped()
+                .cornerRadius(cornerRadius, antialiased: true)
+                // keep a simple opacity transition when artwork updates
+                .id(musicManager.albumArt) // ensure SwiftUI considers this a content change
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.28), value: musicManager.albumArt)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .drawingGroup(opaque: false)
+    }
+
+    private func glowOverlay(cornerRadius: CGFloat) -> some View {
+        Group {
+            if Defaults[.lightingEffect] {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color(nsColor: musicManager.avgColor).opacity(musicManager.isPlaying ? 0.25 : 0.0))
+                    .blur(radius: 24)
+                    .scaleEffect(1.06)
+                    .allowsHitTesting(false)
+                    .animation(.easeInOut(duration: 0.25), value: musicManager.isPlaying)
+            } else {
+                EmptyView()
+            }
+        }
+            }
+
+    private var albumArtBackground: some View {
+        Image(nsImage: musicManager.albumArt)
+            .resizable()
+            .clipped()
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: Defaults[.cornerRadiusScaling]
+                        ? MusicPlayerImageSizes.cornerRadiusInset.opened
+                        : MusicPlayerImageSizes.cornerRadiusInset.closed)
+            )
+            .aspectRatio(1, contentMode: .fit)
+            .scaleEffect(x: 1.3, y: 1.4)
+            .rotationEffect(.degrees(92))
+            .blur(radius: 40)
+            .opacity(musicManager.isPlaying ? 0.5 : 0)
+    }
+
+    private var albumArtButton: some View {
+        ZStack {
+            Button {
+                musicManager.openMusicApp()
+            } label: {
+                ZStack(alignment:.bottomTrailing) {
+                    albumArtImage
+                    appIconOverlay
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+            .scaleEffect(musicManager.isPlaying ? 1 : 0.85)
+            
+            albumArtDarkOverlay
+        }
+    }
+
+    private var albumArtDarkOverlay: some View {
+        Rectangle()
+            .aspectRatio(1, contentMode: .fit)
+            .foregroundColor(Color.black)
+            .opacity(musicManager.isPlaying ? 0 : 0.8)
+            .blur(radius: 50)
+    }
+                
+
+    private var albumArtImage: some View {
+        Image(nsImage: musicManager.albumArt)
+            .resizable()
+            .aspectRatio(1, contentMode: .fit)
+            .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
+        .clipped()
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: Defaults[.cornerRadiusScaling]
+                    ? MusicPlayerImageSizes.cornerRadiusInset.opened
+                    : MusicPlayerImageSizes.cornerRadiusInset.closed)
+        )
+    }
+
+    @ViewBuilder
+    private var appIconOverlay: some View {
+        if vm.notchState == .open && !musicManager.usingAppIconForArtwork {
+            AppIcon(for: musicManager.bundleIdentifier ?? "com.apple.Music")
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 30, height: 30)
+                .offset(x: 10, y: 10)
+                .transition(.scale.combined(with: .opacity))
+                .zIndex(2)
+        }
+    }
+}
+
+struct MusicControlsView: View {
+    @ObservedObject var musicManager = MusicManager.shared
+        @EnvironmentObject var vm: BoringViewModel
+        @ObservedObject var webcamManager = WebcamManager.shared
+    @State private var sliderValue: Double = 0
+    @State private var dragging: Bool = false
+    @State private var lastDragged: Date = .distantPast
+    @Default(.musicControlSlots) private var slotConfig
+    @Default(.musicControlSlotLimit) private var slotLimit
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            songInfoAndSlider
+            slotToolbar
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var songInfoAndSlider: some View {
+        GeometryReader { geo in
+            VStack(alignment: .leading, spacing: 4) {
+                songInfo(width: geo.size.width - 28)  // custom: room for the sound output button
+                musicSlider
+            }
+            .overlay(alignment: .topTrailing) { OutputButton() }
+        }
+        .padding(.top, 10)
+        .padding(.leading, 5)
+    }
+
+    private func songInfo(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MarqueeText(
+                $musicManager.songTitle, font: .headline, nsFont: .headline, textColor: .white,
+                frameWidth: width)
+            MarqueeText(
+                $musicManager.artistName,
+                font: .headline,
+                nsFont: .headline,
+                textColor: Defaults[.playerColorTinting]
+                    ? Color(nsColor: musicManager.avgColor)
+                        .ensureMinimumBrightness(factor: 0.6) : .gray,
+                frameWidth: width
+            )
+            .fontWeight(.medium)
+            if Defaults[.enableLyrics] {
+                TimelineView(.animation(minimumInterval: 0.25)) { timeline in
+                    let currentElapsed: Double = {
+                        guard musicManager.isPlaying else { return musicManager.elapsedTime }
+                        let delta = timeline.date.timeIntervalSince(musicManager.timestampDate)
+                        let progressed = musicManager.elapsedTime + (delta * musicManager.playbackRate)
+                        return min(max(progressed, 0), musicManager.songDuration)
+                    }()
+                    let line: String = {
+                        if musicManager.isFetchingLyrics { return "Loading lyrics…" }
+                        if !musicManager.syncedLyrics.isEmpty {
+                            return musicManager.lyricLine(at: currentElapsed)
+                        }
+                        let trimmed = musicManager.currentLyrics.trimmingCharacters(in: .whitespacesAndNewlines)
+                        return trimmed.isEmpty ? "No lyrics found" : trimmed.replacingOccurrences(of: "\n", with: " ")
+                    }()
+                    let isPersian = line.unicodeScalars.contains { scalar in
+                        let v = scalar.value
+                        return v >= 0x0600 && v <= 0x06FF
+                    }
+                    MarqueeText(
+                        .constant(line),
+                        font: .subheadline,
+                        nsFont: .subheadline,
+                        textColor: musicManager.isFetchingLyrics ? .gray.opacity(0.7) : .gray,
+                        frameWidth: width
+                    )
+                    .font(isPersian ? .custom("Vazirmatn-Regular", size: NSFont.preferredFont(forTextStyle: .subheadline).pointSize) : .subheadline)
+                    .lineLimit(1)
+                    .opacity(musicManager.isPlaying ? 1 : 0)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+        }
+    }
+
+    private var musicSlider: some View {
+        TimelineView(.animation(minimumInterval: musicManager.playbackRate > 0 ? 0.1 : nil)) { timeline in
+            MusicSliderView(
+                sliderValue: $sliderValue,
+                duration: $musicManager.songDuration,
+                lastDragged: $lastDragged,
+                color: musicManager.avgColor,
+                dragging: $dragging,
+                currentDate: timeline.date,
+                timestampDate: musicManager.timestampDate,
+                elapsedTime: musicManager.elapsedTime,
+                playbackRate: musicManager.playbackRate,
+                isPlaying: musicManager.isPlaying
+            ) { newValue in
+                MusicManager.shared.seek(to: newValue)
+            }
+            .padding(.top, 5)
+            .frame(height: 36)
+        }
+    }
+
+    private var slotToolbar: some View {
+        let slots = activeSlots
+        return HStack(spacing: 6) {
+            ForEach(Array(slots.enumerated()), id: \.offset) { index, slot in
+                slotView(for: slot)
+                    .frame(alignment: .center)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    private var activeSlots: [MusicControlButton] {
+        let sanitizedLimit = min(
+            max(slotLimit, MusicControlButton.minSlotCount),
+            MusicControlButton.maxSlotCount
+        )
+        let padded = slotConfig.padded(to: sanitizedLimit, filler: .none)
+        let result = Array(padded.prefix(sanitizedLimit))
+        // If calendar and camera are both visible alongside music, hide the edge slots
+        let shouldHideEdges = Defaults[.showCalendar] && Defaults[.showMirror] && webcamManager.cameraAvailable && vm.isCameraExpanded
+        if shouldHideEdges && result.count >= 5 {
+            return Array(result.dropFirst().dropLast())
+        }
+
+        return result
+    }
+
+    @ViewBuilder
+    private func slotView(for slot: MusicControlButton) -> some View {
+        switch slot {
+        case .shuffle:
+            HoverButton(icon: "shuffle", iconColor: musicManager.isShuffled ? .red : .white, scale: .medium) {
+                MusicManager.shared.toggleShuffle()
+            }
+        case .previous:
+            HoverButton(icon: "backward.fill", scale: .medium) {
+                MusicManager.shared.previousTrack()
+            }
+        case .playPause:
+            HoverButton(icon: musicManager.isPlaying ? "pause.fill" : "play.fill", scale: .large) {
+                MusicManager.shared.togglePlay()
+            }
+        case .next:
+            HoverButton(icon: "forward.fill", scale: .medium) {
+                MusicManager.shared.nextTrack()
+            }
+        case .repeatMode:
+            HoverButton(icon: repeatIcon, iconColor: repeatIconColor, scale: .medium) {
+                MusicManager.shared.toggleRepeat()
+            }
+        case .volume:
+            VolumeControlView()
+        case .favorite:
+            FavoriteControlButton()
+        case .goBackward:
+            HoverButton(icon: "gobackward.15", scale: .medium) {
+                MusicManager.shared.skip(seconds: -15)
+            }
+        case .goForward:
+            HoverButton(icon: "goforward.15", scale: .medium) {
+                MusicManager.shared.skip(seconds: 15)
+            }
+        case .none:
+            Color.clear.frame(height: 1)
+        }
+    }
+
+    private var repeatIcon: String {
+        switch musicManager.repeatMode {
+        case .off:
+            return "repeat"
+        case .all:
+            return "repeat"
+        case .one:
+            return "repeat.1"
+        }
+    }
+
+    private var repeatIconColor: Color {
+        switch musicManager.repeatMode {
+        case .off:
+            return .white
+        case .all, .one:
+            return .red
+        }
+    }
+}
+
+struct FavoriteControlButton: View {
+    @ObservedObject var musicManager = MusicManager.shared
+
+    var body: some View {
+        HoverButton(icon: iconName, iconColor: iconColor, scale: .medium) {
+            MusicManager.shared.toggleFavoriteTrack()
+        }
+        .disabled(!musicManager.canFavoriteTrack)
+        .opacity(musicManager.canFavoriteTrack ? 1 : 0.35)
+    }
+
+    private var iconName: String {
+        musicManager.isFavoriteTrack ? "heart.fill" : "heart"
+    }
+
+    private var iconColor: Color {
+        musicManager.isFavoriteTrack ? .red : .white
+    }
+}
+
+private extension Array where Element == MusicControlButton {
+    func padded(to length: Int, filler: MusicControlButton) -> [MusicControlButton] {
+        if count >= length { return self }
+        return self + Array(repeating: filler, count: length - count)
+    }
+}
+
+// MARK: - Volume Control View
+
+struct VolumeControlView: View {
+    @ObservedObject var musicManager = MusicManager.shared
+    @State private var volumeSliderValue: Double = 0.5
+    @State private var dragging: Bool = false
+    @State private var showVolumeSlider: Bool = false
+    @State private var lastVolumeUpdateTime: Date = Date.distantPast
+    @State private var volumeUpdateTask: Task<Void, Never>?
+    private let volumeUpdateThrottle: Duration = .milliseconds(200)
+    
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: {
+                if musicManager.volumeControlSupported {
+                    withAnimation(.easeInOut(duration: 0.12)) {
+                        showVolumeSlider.toggle()
+                    }
+                }
+            }) {
+                Image(systemName: volumeIcon)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(musicManager.volumeControlSupported ? .white : .gray)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(!musicManager.volumeControlSupported)
+            .frame(width: 24)
+
+            if showVolumeSlider && musicManager.volumeControlSupported {
+                CustomSlider(
+                    value: $volumeSliderValue,
+                    range: 0.0...1.0,
+                    color: .white,
+                    dragging: $dragging,
+                    lastDragged: .constant(Date.distantPast),
+                    onValueChange: { newValue in
+                        MusicManager.shared.setVolume(to: newValue)
+                    },
+                    onDragChange: { newValue in
+                        volumeUpdateTask?.cancel()
+                        volumeUpdateTask = Task {
+                            try? await Task.sleep(for: volumeUpdateThrottle)
+                            if !Task.isCancelled {
+                                MusicManager.shared.setVolume(to: newValue)
+                            }
+                        }
+                    }
+                )
+                .frame(width: 48, height: 8)
+                .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .clipped()
+        .onReceive(musicManager.$volume) { volume in
+            if !dragging {
+                volumeSliderValue = volume
+            }
+        }
+        .onReceive(musicManager.$volumeControlSupported) { supported in
+            if !supported {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showVolumeSlider = false
+                }
+            }
+        }
+        .onDisappear {
+            volumeUpdateTask?.cancel()
+        }
+    }
+    
+    
+    private var volumeIcon: String {
+        if !musicManager.volumeControlSupported {
+            return "speaker.slash"
+        } else if volumeSliderValue == 0 {
+            return "speaker.slash.fill"
+        } else if volumeSliderValue < 0.33 {
+            return "speaker.1.fill"
+        } else if volumeSliderValue < 0.66 {
+            return "speaker.2.fill"
+        } else {
+            return "speaker.3.fill"
+        }
+    }
+}
+
+// MARK: - Main View
+
+struct NotchHomeView: View {
+    @EnvironmentObject var vm: BoringViewModel
+    @ObservedObject var webcamManager = WebcamManager.shared
+    @ObservedObject var batteryModel = BatteryStatusViewModel.shared
+    @ObservedObject var coordinator = BoringViewCoordinator.shared
+    let albumArtNamespace: Namespace.ID
+
+    var body: some View {
+        Group {
+            if !coordinator.firstLaunch {
+                mainContent
+            }
+        }
+        // simplified: use a straightforward opacity transition
+        .transition(.opacity)
+    }
+
+    private var shouldShowCamera: Bool {
+        Defaults[.showMirror] && webcamManager.cameraAvailable && vm.isCameraExpanded
+    }
+
+    private var mainContent: some View {
+        HStack(alignment: .top, spacing: (shouldShowCamera && Defaults[.showCalendar]) ? 10 : 15) {
+            MusicPlayerView(albumArtNamespace: albumArtNamespace)
+
+            if Defaults[.showCalendar] {
+                CalendarPane()  // custom: Next-up card first, full day on demand
+                    .frame(width: shouldShowCamera ? 170 : 230)
+                    .onHover { isHovering in
+                        vm.isHoveringCalendar = isHovering
+                    }
+                    .environmentObject(vm)
+                    .transition(.opacity)
+            }
+
+            if shouldShowCamera {
+                CameraPreviewView(webcamManager: webcamManager)
+                    .scaledToFit()
+                    .opacity(vm.notchState == .closed ? 0 : 1)
+                    .blur(radius: vm.notchState == .closed ? 20 : 0)
+                    .animation(.interactiveSpring(response: 0.32, dampingFraction: 0.76, blendDuration: 0), value: shouldShowCamera)
+            }
+        }
+        .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .opacity))
+        .blur(radius: vm.notchState == .closed ? 30 : 0)
+    }
+}
+
+struct MusicSliderView: View {
+    @Binding var sliderValue: Double
+    @Binding var duration: Double
+    @Binding var lastDragged: Date
+    var color: NSColor
+    @Binding var dragging: Bool
+    let currentDate: Date
+    let timestampDate: Date
+    let elapsedTime: Double
+    let playbackRate: Double
+    let isPlaying: Bool
+    var onValueChange: (Double) -> Void
+
+
+    var body: some View {
+        VStack {
+            CustomSlider(
+                value: $sliderValue,
+                range: 0...duration,
+                color: Defaults[.sliderColor] == SliderColorEnum.albumArt
+                    ? Color(nsColor: color).ensureMinimumBrightness(factor: 0.8)
+                    : Defaults[.sliderColor] == SliderColorEnum.accent ? .effectiveAccent : .white,
+                dragging: $dragging,
+                lastDragged: $lastDragged,
+                onValueChange: onValueChange
+            )
+            .frame(height: 10, alignment: .center)
+
+            HStack {
+                Text(timeString(from: sliderValue))
+                Spacer()
+                Text(timeString(from: duration))
+            }
+            .fontWeight(.medium)
+            .foregroundColor(
+                Defaults[.playerColorTinting]
+                    ? Color(nsColor: color).ensureMinimumBrightness(factor: 0.6) : .gray
+            )
+            .font(.caption)
+        }
+        .onChange(of: currentDate) {
+           guard !dragging, timestampDate.timeIntervalSince(lastDragged) > -1 else { return }
+            sliderValue = MusicManager.shared.estimatedPlaybackPosition(at: currentDate)
+        }
+    }
+
+    func timeString(from seconds: Double) -> String {
+        let totalMinutes = Int(seconds) / 60
+        let remainingSeconds = Int(seconds) % 60
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, remainingSeconds)
+        } else {
+            return String(format: "%d:%02d", minutes, remainingSeconds)
+        }
+    }
+}
+
+struct CustomSlider: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var color: Color = .white
+    @Binding var dragging: Bool
+    @Binding var lastDragged: Date
+    var onValueChange: ((Double) -> Void)?
+    var onDragChange: ((Double) -> Void)?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let height = CGFloat(dragging ? 9 : 5)
+            let rangeSpan = range.upperBound - range.lowerBound
+
+            let progress = rangeSpan == .zero ? 0 : (value - range.lowerBound) / rangeSpan
+            let filledTrackWidth = min(max(progress, 0), 1) * width
+
+            ZStack(alignment: .leading) {
+                Rectangle()
+                    .fill(.gray.opacity(0.3))
+                    .frame(height: height)
+
+                Rectangle()
+                    .fill(color)
+                    .frame(width: filledTrackWidth, height: height)
+            }
+            .cornerRadius(height / 2)
+            .frame(height: 10)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        withAnimation {
+                            dragging = true
+                        }
+                        let newValue = range.lowerBound + Double(gesture.location.x / width) * rangeSpan
+                        value = min(max(newValue, range.lowerBound), range.upperBound)
+                        onDragChange?(value)
+                    }
+                    .onEnded { _ in
+                        onValueChange?(value)
+                        dragging = false
+                        lastDragged = Date()
+                    }
+            )
+            .animation(.spring(response: 0.35, dampingFraction: 0.7), value: dragging)
+        }
+    }
+}
+
+// MARK: - Custom build: sound output picker (AirPlay, AirPods, speakers) beside the song title
+
+// BEGIN audio-outputs
+
+struct AudioOutput: Identifiable, Equatable {
+    let id: AudioDeviceID
+    let name: String
+    let transport: UInt32
+
+    var isBuiltIn: Bool { transport == kAudioDeviceTransportTypeBuiltIn }
+    var symbol: String {
+        switch transport {
+        case kAudioDeviceTransportTypeBuiltIn: return "laptopcomputer"
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "headphones"
+        case kAudioDeviceTransportTypeAirPlay: return "airplayaudio"
+        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: return "tv"
+        default: return "hifispeaker"
+        }
+    }
+
+    private static func address(_ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    /// Every device that can play sound, in the system's order.
+    static func all() -> [AudioOutput] {
+        var addr = address(kAudioHardwarePropertyDevices), size: UInt32 = 0
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.compactMap { id in
+            // has at least one output stream
+            var streams = address(kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeOutput), streamSize: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &streamSize) == noErr, streamSize > 0 else { return nil }
+            var nameAddr = address(kAudioObjectPropertyName), name: Unmanaged<CFString>?, nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            guard AudioObjectGetPropertyData(id, &nameAddr, 0, nil, &nameSize, &name) == noErr, let name else { return nil }
+            var transportAddr = address(kAudioDevicePropertyTransportType), transport: UInt32 = 0, transportSize = UInt32(MemoryLayout<UInt32>.size)
+            AudioObjectGetPropertyData(id, &transportAddr, 0, nil, &transportSize, &transport)
+            if transport == kAudioDeviceTransportTypeVirtual { return nil }  // app-made devices such as "Microsoft Teams Audio"
+            return AudioOutput(id: id, name: name.takeRetainedValue() as String, transport: transport)
+        }
+    }
+
+    static func current() -> AudioDeviceID {
+        var addr = address(kAudioHardwarePropertyDefaultOutputDevice), id = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id)
+        return id
+    }
+
+    @discardableResult
+    static func select(_ id: AudioDeviceID) -> Bool {
+        var addr = address(kAudioHardwarePropertyDefaultOutputDevice), id = id
+        return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &id) == noErr
+    }
+}
+// END audio-outputs
+
+struct OutputButton: View {
+    @EnvironmentObject var vm: BoringViewModel
+    @State private var showing = false
+    @State private var outputs: [AudioOutput] = []
+    @State private var current = AudioOutput.current()
+
+    private var elsewhere: Bool { outputs.first { $0.id == current }.map { !$0.isBuiltIn } ?? false }
+
+    var body: some View {
+        Button { outputs = AudioOutput.all(); current = AudioOutput.current(); showing.toggle() } label: {
+            Image(systemName: "airplayaudio")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(elsewhere ? Color.accentColor : Color.gray)  // blue when sound is going somewhere other than the Mac
+                .frame(width: 24, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Choose where sound plays")
+        .onAppear { outputs = AudioOutput.all(); current = AudioOutput.current() }
+        .onChange(of: showing) { _, open in vm.isBatteryPopoverActive = open }  // keeps the notch open while the list is up
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Play sound on").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.vertical, 4)
+                ForEach(outputs) { output in
+                    Button {
+                        if AudioOutput.select(output.id) { current = output.id }
+                        showing = false
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: output.symbol).frame(width: 18)
+                            Text(output.name).lineLimit(1)
+                            Spacer(minLength: 12)
+                            if output.id == current { Image(systemName: "checkmark").font(.caption.bold()) }
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(6)
+            .frame(minWidth: 210)
+        }
+    }
+}

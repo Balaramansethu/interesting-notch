@@ -5,14 +5,12 @@
 <h1 align="center">Interesting Notch</h1>
 
 <p align="center">
-  <b>Boring Notch was too boring. So I gave mine a face, a mouth and an attitude problem.</b>
+  <b>The notch was a black rectangle that did nothing. So I gave mine a face, a mouth and an attitude problem.</b>
 </p>
 
 ---
 
-The MacBook notch is a black rectangle that does nothing. [Boring Notch](https://github.com/TheBoredTeam/boring.notch) fixed that by putting music and a calendar in it.
-
-This build is that, on steroids.
+Interesting Notch puts your Memoji in the MacBook notch. It watches you type, counts down to your meetings, roasts you when you slack off, and guards the laptop while your work runs overnight.
 
 > **About the GIFs:** they are drawn from the app's own Memoji art by [`scripts/make_readme_gifs.swift`](scripts/make_readme_gifs.swift). They show what each feature does, but they are illustrations, not screen recordings.
 
@@ -183,6 +181,6 @@ cd Intersting-notch
 
 ## Fine print
 
-- Built on [Boring Notch](https://github.com/TheBoredTeam/boring.notch) v2.7.3 by TheBoredTeam, who did the hard part. Everything here is licensed [GPL-3.0](LICENSE), same as theirs.
+- Built on the open-source notch app by [TheBoredTeam](https://github.com/TheBoredTeam/boring.notch) (v2.7.3), who did the hard part. Everything here is licensed [GPL-3.0](LICENSE), same as theirs.
 - This is a personal build, not an official release. It isn't notarized by Apple.
 - No Memoji were harmed. One was made to stand guard all night without pay.

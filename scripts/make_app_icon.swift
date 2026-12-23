@@ -3,7 +3,7 @@
 import AppKit
 
 let art = NSImage(contentsOfFile: "media/logo.jpg")!
-let assets = "boringNotch/Assets.xcassets/"
+let assets = "InterestingNotch/Assets.xcassets/"
 
 func icon(_ pixels: Int) -> Data {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4,
@@ -24,5 +24,5 @@ for (suffix, pixels) in appIcon {
     try! icon(pixels).write(to: URL(fileURLWithPath: "\(assets)AppIcon.appiconset/notch-stage-icon2 \(suffix).png"))
 }
 try! icon(256).write(to: URL(fileURLWithPath: "\(assets)logo.imageset/256-mac 1.png"))
-try! icon(1024).write(to: URL(fileURLWithPath: "\(assets)logo2.imageset/BoringNotch icon.png"))
+try! icon(1024).write(to: URL(fileURLWithPath: "\(assets)logo2.imageset/InterestingNotch icon.png"))
 print("wrote \(appIcon.count) app icon sizes and 2 in-app logos")
