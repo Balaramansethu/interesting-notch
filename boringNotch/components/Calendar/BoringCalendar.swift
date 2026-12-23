@@ -266,6 +266,7 @@ struct EmptyEventsView: View {
 struct EventListView: View {
     @Environment(\.openURL) private var openURL
     @ObservedObject private var calendarManager = CalendarManager.shared
+    @ObservedObject private var countdown = MeetingCountdown.shared  // custom: skipped meetings
     let events: [EventModel]
     @Default(.autoScrollToNextEvent) private var autoScrollToNextEvent
     @Default(.showFullEventTitles) private var showFullEventTitles
@@ -313,11 +314,20 @@ struct EventListView: View {
             List {
                 ForEach(filteredEvents) { event in
                     Button(action: {
-                        if let url = event.calendarAppURL() {
+                        if countdown.isSkipped(event) {
+                            countdown.restore(event)  // custom: click a skipped meeting to bring it back
+                        } else if let url = event.calendarAppURL() {
                             openURL(url)
                         }
                     }) {
                         eventRow(event)
+                            .opacity(countdown.isSkipped(event) ? 0.4 : 1)
+                            .overlay(alignment: .trailing) {
+                                if countdown.isSkipped(event) {
+                                    Text("Skipped").font(.caption2).foregroundStyle(.secondary)
+                                        .padding(.horizontal, 4).background(Color.black)
+                                }
+                            }
                     }
                     .id(event.id)
                     .padding(.leading, -5)
@@ -498,6 +508,7 @@ struct NextUpCard: View {
     @Binding var showFullDay: Bool
     @Environment(\.openURL) private var openURL
 
+    @ObservedObject private var countdown = MeetingCountdown.shared  // skipped meetings
     @State private var tick = Int.random(in: 0..<1000)  // which face is showing
     @State private var lineTick = Int.random(in: 0..<1000)  // random start so reopening doesn't repeat
     //    // which line is showing (fades; the face swaps while hidden)
@@ -698,7 +709,7 @@ struct NextUpCard: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let upcoming = Self.upcoming(calendarManager.events, now: context.date)
+            let upcoming = Self.upcoming(calendarManager.events, now: context.date).filter { !countdown.isSkipped($0) }
             let next = upcoming.first
             let mood = Self.mood(secondsLeft: next.map { $0.start.timeIntervalSince(context.date) }, meetingsLeft: upcoming.count)
             ZStack(alignment: .bottomTrailing) {
@@ -711,6 +722,18 @@ struct NextUpCard: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.white.opacity(0.85))
+                        if let next {
+                            Button { withAnimation(.smooth) { countdown.skip(next) } } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                    .frame(width: 18, height: 18)
+                                    .background(Circle().fill(Color.white.opacity(0.14)))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Skip this meeting (notch only)")
+                        }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)

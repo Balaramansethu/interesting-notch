@@ -586,6 +586,7 @@ struct ContentView: View {
                 await MainActor.run {
                     guard self.vm.notchState == .closed,
                           self.isHovering,
+                          !MeetingCountdown.shared.hoveringSkip,  // custom: reaching for the skip button
                           !self.coordinator.sneakPeek.show else { return }
                     
                     self.doOpen()

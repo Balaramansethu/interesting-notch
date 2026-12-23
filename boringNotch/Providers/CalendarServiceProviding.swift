@@ -54,6 +54,12 @@ class CalendarService: CalendarServiceProviding {
         return calendars.map { CalendarModel(from: $0) }
     }
     
+    /// Exchange and Teams rename a cancelled meeting "Canceled: ...".
+    static func titleSaysCancelled(_ title: String?) -> Bool {
+        let title = (title ?? "").lowercased()
+        return title.hasPrefix("canceled:") || title.hasPrefix("cancelled:")
+    }
+
     func events(from start: Date, to end: Date, calendars ids: [String]) async -> [EventModel] {
         let allCalendars = await self.calendars()
         let filteredCalendars = allCalendars.filter { ids.isEmpty || ids.contains($0.id) }
@@ -69,7 +75,8 @@ class CalendarService: CalendarServiceProviding {
             let eventCalendars = ekCalendars.filter { store.calendars(for: .event).contains($0) }
             let predicate = store.predicateForEvents(withStart: start, end: end, calendars: eventCalendars)
             let ekEvents = store.events(matching: predicate)
-            events.append(contentsOf: ekEvents.compactMap { EventModel(from: $0) })
+            // Custom: meetings the organiser cancelled never show anywhere in the notch.
+            events.append(contentsOf: ekEvents.filter { $0.status != .canceled && !Self.titleSaysCancelled($0.title) }.compactMap { EventModel(from: $0) })
         }
         
         // Fetch reminders

@@ -114,6 +114,29 @@ final class MeetingCountdown: ObservableObject {
     static let window: TimeInterval = 15 * 60
 
     @Published var next: EventModel?
+    /// Meetings you skipped today, by `key`. Notch only: the calendar itself is not changed.
+    @Published private(set) var skipped: Set<String> = []
+    /// True while the mouse is on the countdown's skip button, so hovering there doesn't open the notch.
+    var hoveringSkip = false
+    private var skippedDay = Calendar.current.startOfDay(for: Date())
+
+    /// Recurring meetings share an id, so the start time is part of the key.
+    static func key(_ event: EventModel) -> String { "\(event.id)|\(Int(event.start.timeIntervalSince1970))" }
+
+    func isSkipped(_ event: EventModel) -> Bool { skipped.contains(Self.key(event)) }
+
+    func skip(_ event: EventModel) {
+        skipped.insert(Self.key(event))
+        hoveringSkip = false
+        if next == event { next = nil }
+        MemojiBrain.shared.say(Roast(face: "face_with_party_horn", line: ["Meeting cancel! Jolly, Bala", "Escape aayitta, Bala", "Oru meeting kammi, Bala"].randomElement()!))
+        Task { await refresh() }
+    }
+
+    func restore(_ event: EventModel) {
+        skipped.remove(Self.key(event))
+        Task { await refresh() }
+    }
     private var poller: Task<Void, Never>?
 
     /// Preview without a real meeting: launch with `-demoMeetingSeconds 200`.
@@ -140,8 +163,10 @@ final class MeetingCountdown: ObservableObject {
     private func refresh() async {
         let calendar = CalendarManager.shared
         if calendar.calendarAuthorizationStatus == .notDetermined { await calendar.checkCalendarAuthorization() }
-        var found = await calendar.nextMeeting(within: Self.window)
-        if found == nil, let demo, demo.start > Date().addingTimeInterval(-60) { found = demo }
+        let today = Calendar.current.startOfDay(for: Date())
+        if today != skippedDay { skippedDay = today; skipped = [] }  // skips last one day
+        var found = await calendar.nextMeeting(within: Self.window, skipping: { self.isSkipped($0) })
+        if found == nil, let demo, !isSkipped(demo), demo.start > Date().addingTimeInterval(-60) { found = demo }
         if found != next { next = found }
     }
 
@@ -170,6 +195,7 @@ struct MeetingCountdownView: View {
     let event: EventModel
     let notchWidth: CGFloat
     let height: CGFloat
+    @State private var hovering = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -180,19 +206,44 @@ struct MeetingCountdownView: View {
                 BobbingMemoji(name: stage.image, period: stage.period)
                     .frame(width: Self.earWidth, height: height)
                 Rectangle().fill(.black).frame(width: notchWidth)
-                VStack(spacing: 3) {
-                    Text(MeetingCountdown.label(secondsLeft: left))
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(stage.color)
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.18))
-                        Capsule().fill(stage.color).frame(width: Self.barWidth * fraction)
+                let time = Text(MeetingCountdown.label(secondsLeft: left))
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(stage.color)
+                Group {
+                    if hovering {
+                        // Hover: the bar gives way to a skip button.
+                        HStack(spacing: 5) {
+                            time
+                            Button { MeetingCountdown.shared.skip(event) } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 18, height: 18)
+                                    .background(Circle().fill(Color.white.opacity(0.22)))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Skip this meeting")
+                        }
+                    } else {
+                        VStack(spacing: 3) {
+                            time
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(.white.opacity(0.18))
+                                Capsule().fill(stage.color).frame(width: Self.barWidth * fraction)
+                            }
+                            .frame(width: Self.barWidth, height: 4)
+                            .animation(.linear(duration: 1), value: fraction)
+                        }
                     }
-                    .frame(width: Self.barWidth, height: 4)
-                    .animation(.linear(duration: 1), value: fraction)
                 }
                 .frame(width: Self.earWidth, height: height)
+                .contentShape(Rectangle())
+                .onHover { inside in
+                    hovering = inside
+                    MeetingCountdown.shared.hoveringSkip = inside
+                }
             }
             .frame(height: height)
             .help(event.title)

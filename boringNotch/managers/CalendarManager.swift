@@ -189,7 +189,7 @@ class CalendarManager: ObservableObject {
     }
     
     /// Custom build: the next timed, not-declined event starting within `window` seconds (or started under a minute ago).
-    func nextMeeting(within window: TimeInterval) async -> EventModel? {
+    func nextMeeting(within window: TimeInterval, skipping: (EventModel) -> Bool = { _ in false }) async -> EventModel? {
         guard calendarAuthorizationStatus == .fullAccess else { return nil }
         let now = Date()
         let found = await calendarService.events(
@@ -197,7 +197,7 @@ class CalendarManager: ObservableObject {
             calendars: selectedCalendars.map { $0.id })
         return found.filter { event in
             guard !event.isAllDay, case .event(let status) = event.type, status != .declined else { return false }
-            return event.start > now.addingTimeInterval(-60)
+            return event.start > now.addingTimeInterval(-60) && !skipping(event)
         }.min { $0.start < $1.start }
     }
 
