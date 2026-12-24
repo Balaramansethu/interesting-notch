@@ -658,7 +658,9 @@ struct AudioOutput: Identifiable, Equatable {
             guard AudioObjectGetPropertyData(id, &nameAddr, 0, nil, &nameSize, &name) == noErr, let name else { return nil }
             var transportAddr = address(kAudioDevicePropertyTransportType), transport: UInt32 = 0, transportSize = UInt32(MemoryLayout<UInt32>.size)
             AudioObjectGetPropertyData(id, &transportAddr, 0, nil, &transportSize, &transport)
-            if transport == kAudioDeviceTransportTypeVirtual { return nil }  // app-made devices such as "Microsoft Teams Audio"
+            // App-made devices such as "Microsoft Teams Audio", and combined devices such as the dancer's own hidden listener:
+            // choosing that one as the output sends the sound nowhere useful.
+            if transport == kAudioDeviceTransportTypeVirtual || transport == kAudioDeviceTransportTypeAggregate { return nil }
             return AudioOutput(id: id, name: name.takeRetainedValue() as String, transport: transport)
         }
     }
