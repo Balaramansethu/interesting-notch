@@ -811,7 +811,8 @@ struct NextUpCard: View {
                     Text(mood.lines[(lineTick * 5) % mood.lines.count])
                         .font(.caption.italic())
                         .foregroundStyle(Color(red: 0.91, green: 0.84, blue: 0.66))
-                        .lineLimit(2)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)  // wrap to the next line; never cut the joke with "…"
                         .padding(.trailing, 76)
                         .id(lineTick)
                         .transition(.opacity)
