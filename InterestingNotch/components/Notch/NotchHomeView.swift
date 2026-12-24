@@ -702,8 +702,16 @@ struct OutputButton: View {
                 Text("Play sound on").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.vertical, 4)
                 ForEach(outputs) { output in
                     Button {
+                        let wasPlaying = MusicManager.shared.isPlaying
                         if AudioOutput.select(output.id) { current = output.id }
                         showing = false
+                        // Players such as Spotify pause themselves when the sound moves to another device; carry on where it was.
+                        if wasPlaying {
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                                if !MusicManager.shared.isPlaying { MusicManager.shared.play() }
+                            }
+                        }
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: output.symbol).frame(width: 18)
