@@ -97,7 +97,7 @@ final class SpotifyQueue: ObservableObject {
 
     func upcoming() async -> NextUp {
         if Self.sampling, !connected {
-            return .songs(["Venpani Malare", "Nee Kadhalikkum Ponnu", "Nenjukkulle"].map { NextSong(title: $0, artist: "Sample song", art: nil) })
+            return .songs(["First song", "Second song", "Third song"].map { NextSong(title: $0, artist: "Sample", art: nil) })
         }
         let reconnect = "Connect Spotify in Settings → Media to see what's next."
         guard connected else { return .note(reconnect) }

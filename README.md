@@ -141,6 +141,24 @@ The honest part:
 - To hear the beat, macOS asks for permission to record system audio. Say no and it still dances, at a steady 120 beats a minute.
 - The 3D figure is drawn by Apple's own Memoji engine, which Apple doesn't document. A macOS update could break it; if it does, the drawn dancer takes over.
 
+### 13. A peek at what's next
+
+Rest the pointer on the next-song button and a small glass panel drops under the notch with the next three songs: cover, name and artist. Move away and it's gone. Skip a song while you're there and the list keeps up.
+
+- **Real glass.** The Mac's own frosted glass in its most see-through dark setting, so the window behind shows through and the words stay readable.
+- **No "…".** A long song name wraps to a second line.
+- **Look, don't touch.** It shows the queue. Clicking a song in it does nothing.
+
+The honest part:
+- Spotify only. Spotify doesn't tell other apps what is queued, so the notch reads it from Spotify's web service. That takes a one-time sign-in, and Spotify only allows it with a Premium account.
+- You need your own free "app" on Spotify's side, about two minutes of work:
+  1. At [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard), create an app with any name and add the redirect address `interestingnotch-spotify://callback`.
+  2. Copy its Client ID. You don't need the Client Secret.
+  3. In the notch: Settings → Media → "What's next (Spotify)". Paste the Client ID, press Connect Spotify and agree in the browser.
+- Nothing of yours is in this repo: your Client ID and your sign-in stay on your Mac.
+- The sign-in is read-only: what is playing and what is queued, nothing else. It is kept in a file inside the app's own folder, not in the Keychain, because a self-built app would make the Keychain ask for your Mac password after every rebuild. Spotify makes you sign in again after 180 days.
+- There is no GIF of this one yet.
+
 ## It sets itself up
 
 The first time it opens, it asks one question, and you can't skip it.
@@ -170,6 +188,7 @@ Two honest limits:
 | Idle Memoji's head slid under the notch | It tilted too far, pivoting from its base | Half the tilt, turning around its middle |
 | A bouncing Memoji got its head sliced | The fastest faces bounced three times a second, past the edge of their box | Slower bounce, and room to move |
 | The dancer's knees bowed outward | The moves were written for a flat drawing with no depth | Knees now bend forward, like knees |
+| The next button turned into a yellow "not allowed" sign | A helper view was placed inside buttons that are drawn as one flat picture, where it can't be drawn | Measure the button's place without a helper view |
 | Settings vanished after the rename | A new app ID makes macOS treat it as a new app | Nothing to fix in the app; turn your settings back on once |
 | Banner had empty black space | Both sides were a fixed width | Each side now fits its content, and the notch shifts to stay centred |
 | An update could wipe all this | Auto-update would install the official build | Update checks are off in this build |
