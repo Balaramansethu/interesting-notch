@@ -287,6 +287,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.alphaValue = 1
     }
 
+    // Custom: Spotify's sign-in page comes back to the app through its own address.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme == "interestingnotch-spotify" {
+            Task { @MainActor in SpotifyQueue.shared.finish(url) }
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Custom: first launch asks for the name, language and Memoji.
         Memoji.warmUp()

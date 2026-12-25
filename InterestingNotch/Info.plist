@@ -21,6 +21,17 @@
 	<string>https://Balaramansethu.github.io/Intersting-notch/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>B1Y47t8C/v8ImurYA+9arEsuCrpxwJSviekiflMElbI=</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Spotify sign-in</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>interestingnotch-spotify</string>
+			</array>
+		</dict>
+	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict/>

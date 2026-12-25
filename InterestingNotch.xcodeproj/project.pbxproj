@@ -99,6 +99,7 @@
 		DA2CE0022F10000000DA2CE1 /* Dance.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2CE0012F10000000DA2CE1 /* Dance.swift */; };
 		DA2CE0162F10000000DA2CE1 /* Dancer3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2CE0152F10000000DA2CE1 /* Dancer3D.swift */; };
 		DA2CE0182F10000000DA2CE1 /* DancePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2CE0172F10000000DA2CE1 /* DancePicker.swift */; };
+		DA2CE01A2F10000000DA2CE1 /* NextSongs.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2CE0192F10000000DA2CE1 /* NextSongs.swift */; };
 		DA2CE0122F10000000DA2CE1 /* MemojiDancer3D.m in Sources */ = {isa = PBXBuildFile; fileRef = DA2CE0112F10000000DA2CE1 /* MemojiDancer3D.m */; };
 		14D570C22C5EAFBF0011E668 /* EmptyState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570C12C5EAFBF0011E668 /* EmptyState.swift */; };
 		14D570C62C5F38210011E668 /* BoringHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D570C52C5F38210011E668 /* BoringHeader.swift */; };
@@ -273,6 +274,7 @@
 		DA2CE0012F10000000DA2CE1 /* Dance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dance.swift; sourceTree = "<group>"; };
 		DA2CE0152F10000000DA2CE1 /* Dancer3D.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dancer3D.swift; sourceTree = "<group>"; };
 		DA2CE0172F10000000DA2CE1 /* DancePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DancePicker.swift; sourceTree = "<group>"; };
+		DA2CE0192F10000000DA2CE1 /* NextSongs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextSongs.swift; sourceTree = "<group>"; };
 		DA2CE0112F10000000DA2CE1 /* MemojiDancer3D.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MemojiDancer3D.m; sourceTree = "<group>"; };
 		DA2CE0132F10000000DA2CE1 /* MemojiDancer3D.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MemojiDancer3D.h; sourceTree = "<group>"; };
 		DA2CE0142F10000000DA2CE1 /* InterestingNotch-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "InterestingNotch-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -510,6 +512,7 @@
 				DA2CE0012F10000000DA2CE1 /* Dance.swift */,
 				DA2CE0152F10000000DA2CE1 /* Dancer3D.swift */,
 				DA2CE0172F10000000DA2CE1 /* DancePicker.swift */,
+				DA2CE0192F10000000DA2CE1 /* NextSongs.swift */,
 				DA2CE0112F10000000DA2CE1 /* MemojiDancer3D.m */,
 				DA2CE0132F10000000DA2CE1 /* MemojiDancer3D.h */,
 				DA2CE0142F10000000DA2CE1 /* InterestingNotch-Bridging-Header.h */,
@@ -943,6 +946,7 @@
 				DA2CE0022F10000000DA2CE1 /* Dance.swift in Sources */,
 				DA2CE0162F10000000DA2CE1 /* Dancer3D.swift in Sources */,
 				DA2CE0182F10000000DA2CE1 /* DancePicker.swift in Sources */,
+				DA2CE01A2F10000000DA2CE1 /* NextSongs.swift in Sources */,
 				DA2CE0122F10000000DA2CE1 /* MemojiDancer3D.m in Sources */,
 				B1D6FD432C6603730015F173 /* SoftwareUpdater.swift in Sources */,
 				111BE9952ECF2DF40079DD4E /* DragDetector.swift in Sources */,

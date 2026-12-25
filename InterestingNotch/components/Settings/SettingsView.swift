@@ -647,6 +647,8 @@ struct Media: View {
                 Text("Media playback live activity")
             }
             
+            SpotifyQueueSettings()  // custom: sign-in for the "what's next" pop-up
+
             Section {
                 MusicSlotConfigurationView()
                 Defaults.Toggle(key: .enableLyrics) {
