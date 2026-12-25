@@ -262,11 +262,14 @@ enum NextSongsPanel {
         return panel
     }()
 
-    static func show(_ state: NextUp, under anchor: NSView) {
-        guard let parent = anchor.window else { return }
+    /// `place` is the button's frame inside the notch window, as SwiftUI measures it (from the top-left corner).
+    static func show(_ state: NextUp, under place: CGRect) {
+        // the notch window the pointer is in: there is one per display
+        guard let parent = NSApp.windows.first(where: { $0 is InterestingNotchSkyLightWindow && $0.frame.contains(NSEvent.mouseLocation) }),
+              let content = parent.contentView else { return }
         host.rootView = NextSongsList(state: state)
         let size = host.fittingSize
-        let button = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        let button = parent.convertToScreen(content.convert(place, to: nil))
         // centred under the button, starting just below the notch's bottom edge
         panel.setFrame(NSRect(x: button.midX - size.width / 2, y: button.minY - 16 - size.height, width: size.width, height: size.height), display: true)
         panel.level = parent.level
@@ -301,12 +304,14 @@ enum NextSongsPanel {
 /// Put on the next-song button. Resting the pointer there shows the coming songs; moving away hides them.
 struct NextSongsPeek: ViewModifier {
     @ObservedObject private var music = MusicManager.shared
-    @State private var anchor = NSView()
+    @State private var place = CGRect.zero  // where the button is inside the notch window
     @State private var watching: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
-            .background(Anchor(view: anchor).allowsHitTesting(false))
+            // Measured with SwiftUI only: the music controls are flattened into one picture (drawingGroup),
+            // and an AppKit view placed in there is drawn as a yellow "not allowed" sign.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place = $0 }
             .onHover { inside in
                 watching?.cancel()
                 guard inside, music.bundleIdentifier == "com.spotify.client" || SpotifyQueue.sampling else { return NextSongsPanel.hide() }
@@ -315,7 +320,7 @@ struct NextSongsPeek: ViewModifier {
                     while !Task.isCancelled {
                         let state = await SpotifyQueue.shared.upcoming()
                         if Task.isCancelled { return }
-                        NextSongsPanel.show(state, under: anchor)
+                        NextSongsPanel.show(state, under: place)
                         try? await Task.sleep(nanoseconds: 2_000_000_000)  // while resting there, keep up with skips and new songs
                     }
                 }
@@ -324,13 +329,6 @@ struct NextSongsPeek: ViewModifier {
                 watching?.cancel()
                 NextSongsPanel.hide()
             }
-    }
-
-    /// An invisible AppKit view behind the button, to learn where the button is on the screen.
-    private struct Anchor: NSViewRepresentable {
-        let view: NSView
-        func makeNSView(context: Context) -> NSView { view }
-        func updateNSView(_ nsView: NSView, context: Context) {}
     }
 }
 
