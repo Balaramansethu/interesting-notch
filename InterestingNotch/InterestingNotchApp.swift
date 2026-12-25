@@ -290,7 +290,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // Custom: Spotify's sign-in page comes back to the app through its own address.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme == "interestingnotch-spotify" {
-            Task { @MainActor in SpotifyQueue.shared.finish(url) }
+            Task { @MainActor in
+                // "connect" starts the sign-in, the same as the button in Settings. Anything else is Spotify's page coming back.
+                if url.host == "connect" { SpotifyQueue.shared.connect() } else { SpotifyQueue.shared.finish(url) }
+            }
         }
     }
 
