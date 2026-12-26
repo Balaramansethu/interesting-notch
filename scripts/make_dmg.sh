@@ -9,6 +9,9 @@ rm -rf dist && mkdir -p dist/stage
 APP="dist/stage/Interesting Notch.app"
 ditto "build/Build/Products/Release/Interesting Notch.app" "$APP"
 rm -f "$APP"/Contents/Resources/lock.* "$APP"/Contents/Resources/unlock.*
+# The build leaves this folder's full path (with the Mac user name) in each program's debug table; a shared copy must not carry it.
+find "$APP" -path "*/MacOS/*" -type f -exec strip -S {} + 2>/dev/null
+if grep -r -a -q "$HOME" "$APP"; then echo "error: the app still contains $HOME" >&2; exit 1; fi
 # The bundled MediaRemoteAdapter is pre-signed by its own team; everything must share one local signature.
 codesign --force --deep --sign - --preserve-metadata=entitlements "$APP"
 codesign --verify --deep --strict "$APP"
