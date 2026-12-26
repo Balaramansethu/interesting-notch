@@ -9,18 +9,6 @@
 	</dict>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Interesting Notch listens to the music your Mac is playing to find the beat, so your Memoji can dance in time. Only loudness is measured. Nothing is recorded or sent anywhere.</string>
-	<key>SUAutomaticallyUpdate</key>
-	<false/>
-	<key>SUEnableAutomaticChecks</key>
-	<false/>
-	<key>SUEnableDownloaderService</key>
-	<true/>
-	<key>SUEnableInstallerLauncherService</key>
-	<true/>
-	<key>SUFeedURL</key>
-	<string>https://Balaramansethu.github.io/Intersting-notch/appcast.xml</string>
-	<key>SUPublicEDKey</key>
-	<string>B1Y47t8C/v8ImurYA+9arEsuCrpxwJSviekiflMElbI=</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

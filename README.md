@@ -191,7 +191,7 @@ Two honest limits:
 | The next button turned into a yellow "not allowed" sign | A helper view was placed inside buttons that are drawn as one flat picture, where it can't be drawn | Measure the button's place without a helper view |
 | Settings vanished after the rename | A new app ID makes macOS treat it as a new app | Nothing to fix in the app; turn your settings back on once |
 | Banner had empty black space | Both sides were a fixed width | Each side now fits its content, and the notch shifts to stay centred |
-| An update could wipe all this | Auto-update would install the official build | Update checks are off in this build |
+| An update could wipe all this | Auto-update would install the official build | The updater is taken out of this build, so it can't update itself |
 
 ## Get it
 
