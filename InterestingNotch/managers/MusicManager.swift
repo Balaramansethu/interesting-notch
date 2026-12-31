@@ -283,6 +283,11 @@ class MusicManager: ObservableObject {
         if state.isFavorite != self.isFavoriteTrack {
             self.isFavoriteTrack = state.isFavorite
         }
+        // Whether the heart can work depends on which app is playing, so it is checked on every change, not once at launch.
+        let canFavorite = activeController?.supportsFavorite ?? false
+        if canFavorite != self.canFavoriteTrack {
+            self.canFavoriteTrack = canFavorite
+        }
         
         if volumeChanged {
             self.volume = state.volume

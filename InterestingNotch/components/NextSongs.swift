@@ -29,8 +29,8 @@ final class SpotifyQueue: ObservableObject {
     @Published private(set) var connected = false
     @Published private(set) var problem = ""  // shown in Settings after a sign-in that did not work
 
-    private struct Tokens: Codable { var access: String, refresh: String, expires: Date }
-    private struct TokenReply: Decodable { let access_token: String, expires_in: Double, refresh_token: String? }
+    private struct Tokens: Codable { var access: String, refresh: String, expires: Date, scope: String? }  // scope: what Spotify allowed this sign-in to do
+    private struct TokenReply: Decodable { let access_token: String, expires_in: Double, refresh_token: String?, scope: String? }
     private struct QueueReply: Decodable {
         let queue: [Item]
         struct Item: Decodable { let name: String, artists: [Named]?, album: Art?, images: [Picture]?, show: Named? }  // a song or a podcast episode
@@ -63,7 +63,8 @@ final class SpotifyQueue: ObservableObject {
             .init(name: "response_type", value: "code"),
             .init(name: "redirect_uri", value: Self.redirect),
             .init(name: "state", value: state),
-            .init(name: "scope", value: "user-read-playback-state"),  // read-only: what is playing and what is queued
+            // what is playing and queued (read only), and Liked Songs (see and change, for the heart button)
+            .init(name: "scope", value: "user-read-playback-state user-library-read user-library-modify"),
             .init(name: "code_challenge_method", value: "S256"),
             .init(name: "code_challenge", value: Self.challenge(for: verifier)),
         ]
@@ -81,7 +82,7 @@ final class SpotifyQueue: ObservableObject {
         Task {
             let fields = ["grant_type": "authorization_code", "code": code, "redirect_uri": Self.redirect, "code_verifier": pending.verifier]
             if let reply = await token(fields).reply, let refresh = reply.refresh_token {
-                save(Tokens(access: reply.access_token, refresh: refresh, expires: Date().addingTimeInterval(reply.expires_in)))
+                save(Tokens(access: reply.access_token, refresh: refresh, expires: Date().addingTimeInterval(reply.expires_in), scope: reply.scope))
             } else {
                 problem = "Spotify did not accept the sign-in. Check the Client ID and the redirect address in the Spotify app."
             }
@@ -127,6 +128,55 @@ final class SpotifyQueue: ObservableObject {
         }
     }
 
+    // MARK: Liking the playing song (the heart button)
+
+    private var known: (uri: String, liked: Bool)?  // Spotify's last answer, so it is asked once per song
+
+    /// A sign-in made before the heart button existed may read the queue but not touch Liked Songs.
+    private var mayLike: Bool { load()?.scope?.contains("user-library-modify") == true }
+
+    /// Whether the song Spotify is playing is in Liked Songs. false also when Spotify can't be asked.
+    func playingIsLiked() async -> Bool {
+        guard mayLike, let uri = await Self.playingURI() else { return false }
+        if known?.uri != uri, let data = await library("GET", "/contains", uri),
+           let liked = (try? JSONDecoder().decode([Bool].self, from: data))?.first {
+            known = (uri, liked)
+        }
+        return known?.uri == uri && known?.liked == true
+    }
+
+    /// Adds the playing song to Liked Songs, or takes it out.
+    func like(_ on: Bool) async {
+        guard mayLike else { connect(); return }  // opens Spotify's page, where the user allows it once
+        guard let uri = await Self.playingURI(), await library(on ? "PUT" : "DELETE", "", uri) != nil else { return }
+        known = (uri, on)
+    }
+
+    /// One call to the user's Spotify library. nil: it did not work.
+    private func library(_ method: String, _ path: String, _ uri: String) async -> Data? {
+        guard let access = await access() else { return nil }
+        var address = URLComponents(string: "https://api.spotify.com/v1/me/library\(path)")!
+        address.queryItems = [.init(name: "uris", value: uri)]
+        var request = URLRequest(url: address.url!)
+        request.httpMethod = method
+        request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await URLSession.shared.data(for: request), let http = response as? HTTPURLResponse else { return nil }
+        os_log("%{public}@", "SpotifyQueue: library \(method)\(path) answered \(http.statusCode)")
+        return http.statusCode == 200 ? data : nil
+    }
+
+    /// Spotify's own name for the playing song, read from the Spotify app on this Mac.
+    private static func playingURI() async -> String? {
+        let script = "if application \"Spotify\" is running then tell application \"Spotify\" to return id of current track"
+        let uri = try? await AppleScriptHelper.execute(script)?.stringValue
+        return likeable(uri) ? uri : nil
+    }
+
+    /// Only songs and podcast episodes can be saved: not adverts, and not files that live only on this Mac.
+    static func likeable(_ uri: String?) -> Bool {
+        uri?.hasPrefix("spotify:track:") == true || uri?.hasPrefix("spotify:episode:") == true
+    }
+
     static func challenge(for verifier: String) -> String {
         base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
     }
@@ -140,6 +190,9 @@ final class SpotifyQueue: ObservableObject {
             && songs.map(\.title) == ["One", "Episode", "Three"] && songs.map(\.artist) == ["A, B", "Show", ""]
             && songs.map(\.art?.absoluteString) == ["https://x/64", "https://x/e", nil]
             && Self.songs(in: Data("{}".utf8)) == nil
+            && likeable("spotify:track:x") && likeable("spotify:episode:x") && !likeable("spotify:ad:x") && !likeable("spotify:local:a:b:c:1") && !likeable(nil)
+            // a sign-in saved before the heart button has no "scope": it must still be read, and count as "may not like"
+            && (try? JSONDecoder().decode(Tokens.self, from: Data(#"{"access":"a","refresh":"r","expires":0}"#.utf8))).map { $0.scope == nil } == true
     }
 
     /// A working pass for Spotify, renewed when it is about to run out. nil: no connection, or the sign-in is no longer accepted.
@@ -151,7 +204,8 @@ final class SpotifyQueue: ObservableObject {
             if status == 400 || status == 401 { forget() }  // Spotify stops accepting a sign-in after 180 days, or when it is removed
             return nil
         }
-        tokens = Tokens(access: reply.access_token, refresh: reply.refresh_token ?? tokens.refresh, expires: Date().addingTimeInterval(reply.expires_in))
+        tokens = Tokens(access: reply.access_token, refresh: reply.refresh_token ?? tokens.refresh,
+                        expires: Date().addingTimeInterval(reply.expires_in), scope: reply.scope ?? tokens.scope)
         save(tokens)
         return tokens.access
     }
@@ -171,7 +225,8 @@ final class SpotifyQueue: ObservableObject {
 
     // shortcut: the sign-in is kept in a file inside the app's own sandbox folder, readable by this Mac account only,
     // not in the Keychain: this app is signed ad hoc, so the Keychain would ask for the Mac password after every rebuild.
-    // Move it to the Keychain once the app has a real signing identity. It can only read what is playing and queued.
+    // Move it to the Keychain once the app has a real signing identity. It can read what is playing and queued,
+    // and add or remove Liked Songs. Nothing else.
     private static let file = URL.applicationSupportDirectory.appending(path: "spotify-queue.json")
 
     private func load() -> Tokens? {
@@ -366,7 +421,7 @@ struct SpotifyQueueSettings: View {
         } header: {
             Text("What's next (Spotify)")
         } footer: {
-            Text("Rest the pointer on the next-song button to see the coming songs. Spotify only shares its queue after a sign-in: make an app in Spotify's developer dashboard, add the redirect address above to it, paste its Client ID here, then connect. Spotify asks for a Premium account for this.")
+            Text("Rest the pointer on the next-song button to see the coming songs. Spotify only shares its queue after a sign-in: make an app in Spotify's developer dashboard, add the redirect address above to it, paste its Client ID here, then connect. Spotify asks for a Premium account for this. The same sign-in lets the heart button add the playing song to your Liked Songs.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

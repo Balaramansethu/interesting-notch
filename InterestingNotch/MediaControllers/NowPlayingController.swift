@@ -7,6 +7,7 @@
 
 import AppKit
 import Combine
+import Defaults
 import Foundation
 import os
 
@@ -422,6 +423,10 @@ final class NowPlayingSpotifyFallbackController: MediaControllerProtocol {
     private let spotify = SpotifyController()
     private var usingSpotify = false
     private var cancellable: AnyCancellable?
+    // Custom: the heart on Spotify. Spotify's Mac app can't like a song or say if it is liked, so its web service is asked.
+    private let spotifyLike = CurrentValueSubject<(song: String, liked: Bool), Never>(("", false))
+    private var askedFor = ""  // the song whose like was last asked for, so Spotify is asked once per song
+    private var onSpotify: Bool { state.bundleIdentifier == "com.spotify.client" }
 
     @Published private var state = PlaybackState(bundleIdentifier: "com.apple.Music")
 
@@ -430,12 +435,12 @@ final class NowPlayingSpotifyFallbackController: MediaControllerProtocol {
     private var current: any MediaControllerProtocol { if usingSpotify { return spotify }; return system ?? spotify }
 
     var supportsVolumeControl: Bool { current.supportsVolumeControl }
-    var supportsFavorite: Bool { current.supportsFavorite }
+    var supportsFavorite: Bool { onSpotify ? !Defaults[.spotifyClientID].isEmpty : current.supportsFavorite }
 
     init() {
         let systemStates = system?.playbackStatePublisher ?? Just(PlaybackState(bundleIdentifier: "")).eraseToAnyPublisher()
-        cancellable = Publishers.CombineLatest3(systemStates, spotify.playbackStatePublisher, BrowserMedia.shared.info)
-            .sink { [weak self] sys, spot, watching in
+        cancellable = Publishers.CombineLatest4(systemStates, spotify.playbackStatePublisher, BrowserMedia.shared.info, spotifyLike)
+            .sink { [weak self] sys, spot, watching, like in
                 guard let self else { return }
                 self.usingSpotify = Self.pickSpotify(systemPlaying: sys.isPlaying, spotifyPlaying: spot.isPlaying, wasSpotify: self.usingSpotify)
                 var next = (self.usingSpotify || self.system == nil) ? spot : sys
@@ -450,8 +455,21 @@ final class NowPlayingSpotifyFallbackController: MediaControllerProtocol {
                     next.isPlaying = sys.isPlaying || watching.playing
                     if let art = watching.artwork { next.artwork = art }
                 }
+                if next.bundleIdentifier == "com.spotify.client" {
+                    let song = next.title + "\n" + next.artist
+                    next.isFavorite = like.song == song && like.liked  // an answer for an earlier song does not count
+                    if song != self.askedFor { self.askSpotifyLike(song) }
+                }
                 self.state = next
             }
+    }
+
+    private func askSpotifyLike(_ song: String) {
+        askedFor = song
+        Task { [weak self] in
+            let liked = await SpotifyQueue.shared.playingIsLiked()
+            self?.spotifyLike.send((song, liked))
+        }
     }
 
     /// System feed wins while it plays; Spotify takes over when only it plays; otherwise keep the last source.
@@ -461,7 +479,11 @@ final class NowPlayingSpotifyFallbackController: MediaControllerProtocol {
         return wasSpotify
     }
 
-    func setFavorite(_ favorite: Bool) async { await current.setFavorite(favorite) }
+    func setFavorite(_ favorite: Bool) async {
+        guard onSpotify else { return await current.setFavorite(favorite) }
+        await SpotifyQueue.shared.like(favorite)
+        askSpotifyLike(askedFor)
+    }
     func play() async { await current.play() }
     func pause() async { await current.pause() }
     func seek(to time: Double) async { await current.seek(to: time) }
