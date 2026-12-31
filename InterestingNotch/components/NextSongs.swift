@@ -41,6 +41,10 @@ final class SpotifyQueue: ObservableObject {
 
     private var pending: (state: String, verifier: String)?
 
+    /// What the sign-in asks Spotify for: what is playing and queued (read only), Liked Songs (see and change, for the
+    /// heart button), and the user's playlists (read only: the heart is also on for songs in them, like Spotify's tick).
+    private static let scopes = ["user-read-playback-state", "user-library-read", "user-library-modify", "playlist-read-private"]
+
     private init() {
         connected = load() != nil
         if Self.sampling { os_log("%{public}@", "SpotifyQueue self-check: \(Self.selfCheck() ? "ok" : "FAILED")") }
@@ -63,8 +67,7 @@ final class SpotifyQueue: ObservableObject {
             .init(name: "response_type", value: "code"),
             .init(name: "redirect_uri", value: Self.redirect),
             .init(name: "state", value: state),
-            // what is playing and queued (read only), and Liked Songs (see and change, for the heart button)
-            .init(name: "scope", value: "user-read-playback-state user-library-read user-library-modify"),
+            .init(name: "scope", value: Self.scopes.joined(separator: " ")),
             .init(name: "code_challenge_method", value: "S256"),
             .init(name: "code_challenge", value: Self.challenge(for: verifier)),
         ]
@@ -132,17 +135,25 @@ final class SpotifyQueue: ObservableObject {
 
     private var known: (uri: String, liked: Bool)?  // Spotify's last answer, so it is asked once per song
 
-    /// A sign-in made before the heart button existed may read the queue but not touch Liked Songs.
-    private var mayLike: Bool { load()?.scope?.contains("user-library-modify") == true }
+    /// An older sign-in lacks something the heart needs. A click on the heart then opens Spotify's page once to allow it.
+    private var mayLike: Bool { Set((load()?.scope ?? "").split(separator: " ").map(String.init)).isSuperset(of: Self.scopes) }
 
-    /// Whether the song Spotify is playing is in Liked Songs. false also when Spotify can't be asked.
+    /// Whether the heart is on for the song Spotify is playing: it is in Liked Songs, or in a playlist the user made.
+    /// That is what Spotify's own tick shows. false also when Spotify can't be asked.
     func playingIsLiked() async -> Bool {
         guard mayLike, let uri = await Self.playingURI() else { return false }
-        if known?.uri != uri, let data = await library("GET", "/contains", uri),
-           let liked = (try? JSONDecoder().decode([Bool].self, from: data))?.first {
-            known = (uri, liked)
+        if Date().timeIntervalSince(playlistsRead) > 300 {
+            let reading = readPlaylists()
+            if playlistsRead == .distantPast { await reading.value }  // the first time there is nothing to answer from yet
         }
-        return known?.uri == uri && known?.liked == true
+        if known?.uri != uri, let data = await library("GET", "/contains", uri) {
+            if let liked = (try? JSONDecoder().decode([Bool].self, from: data))?.first {
+                known = (uri, liked)
+            } else {
+                os_log("%{public}@", "SpotifyQueue: could not read Spotify's answer: \(String(decoding: data.prefix(80), as: UTF8.self))")
+            }
+        }
+        return (known?.uri == uri && known?.liked == true) || playlists.values.contains { $0.songs.contains(uri) }
     }
 
     /// Adds the playing song to Liked Songs, or takes it out.
@@ -163,6 +174,77 @@ final class SpotifyQueue: ObservableObject {
         guard let (data, response) = try? await URLSession.shared.data(for: request), let http = response as? HTTPURLResponse else { return nil }
         os_log("%{public}@", "SpotifyQueue: library \(method)\(path) answered \(http.statusCode)")
         return http.statusCode == 200 ? data : nil
+    }
+
+    // MARK: Songs in the user's own playlists
+
+    private var playlists: [String: (snapshot: String, songs: Set<String>)] = [:]  // by playlist id
+    private var playlistsRead = Date.distantPast
+    private var reading: Task<Void, Never>?
+    private var me: String?  // the user's Spotify id, to tell the playlists they made from ones they only follow
+
+    /// Reads the user's playlists again, at most every five minutes. A playlist that has not changed since the last
+    /// time (Spotify gives each version a "snapshot" id) is not read again, so a refresh is usually one or two calls.
+    private func readPlaylists() -> Task<Void, Never> {
+        if let reading { return reading }
+        let task = Task {
+            defer { reading = nil; playlistsRead = Date() }
+            if me == nil { me = await read("https://api.spotify.com/v1/me")?["id"] as? String }
+            guard let me else { return }
+            var fresh: [String: (snapshot: String, songs: Set<String>)] = [:]
+            var page: String? = "https://api.spotify.com/v1/me/playlists?limit=50"
+            while let address = page {
+                guard let reply = await read(address) else { return }  // keep what is known and try again later
+                for (id, snapshot) in Self.ownPlaylists(in: reply, owner: me) {
+                    if let same = playlists[id], same.snapshot == snapshot {
+                        fresh[id] = same
+                    } else if let found = await songs(inPlaylist: id) {
+                        fresh[id] = (snapshot, found)
+                    } else {
+                        fresh[id] = playlists[id]  // could not be read now: keep the older copy, if there is one
+                    }
+                }
+                page = reply["next"] as? String
+            }
+            playlists = fresh
+            os_log("%{public}@", "SpotifyQueue: read \(fresh.count) own playlists, \(fresh.values.reduce(into: Set<String>()) { $0.formUnion($1.songs) }.count) songs")
+        }
+        reading = task
+        return task
+    }
+
+    private func songs(inPlaylist id: String) async -> Set<String>? {
+        var songs = Set<String>()
+        var page: String? = "https://api.spotify.com/v1/playlists/\(id)/items?limit=100&fields=next,items(item(uri))"
+        while let address = page {
+            guard let reply = await read(address) else { return nil }
+            songs.formUnion(Self.songURIs(in: reply))
+            page = reply["next"] as? String
+        }
+        return songs
+    }
+
+    /// The playlists this user made, with the version of each, from one page of Spotify's list of their playlists.
+    static func ownPlaylists(in page: [String: Any], owner: String) -> [(id: String, snapshot: String)] {
+        (page["items"] as? [[String: Any]] ?? []).compactMap { list in
+            guard (list["owner"] as? [String: Any])?["id"] as? String == owner, let id = list["id"] as? String else { return nil }
+            return (id, list["snapshot_id"] as? String ?? UUID().uuidString)  // no version given: read it every time
+        }
+    }
+
+    /// The songs in one page of a playlist. Spotify leaves a gap (null) where a song is no longer available.
+    static func songURIs(in page: [String: Any]) -> [String] {
+        (page["items"] as? [[String: Any]] ?? []).compactMap { ($0["item"] as? [String: Any])?["uri"] as? String }
+    }
+
+    /// One read from Spotify's web service. nil: it did not work.
+    private func read(_ address: String) async -> [String: Any]? {
+        guard let access = await access(), let url = URL(string: address) else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await URLSession.shared.data(for: request), let http = response as? HTTPURLResponse else { return nil }
+        if http.statusCode != 200 { os_log("%{public}@", "SpotifyQueue: a read of \(url.pathComponents.dropFirst(2).first ?? "") answered \(http.statusCode)") }
+        return http.statusCode == 200 ? (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] : nil
     }
 
     /// Spotify's own name for the playing song, read from the Spotify app on this Mac.
@@ -186,10 +268,15 @@ final class SpotifyQueue: ObservableObject {
     static func selfCheck() -> Bool {
         let answer = Data(#"{"currently_playing":null,"queue":[{"name":"One","artists":[{"name":"A"},{"name":"B"}],"album":{"images":[{"url":"https://x/640"},{"url":"https://x/64"}]}},{"name":"Episode","show":{"name":"Show"},"images":[{"url":"https://x/e"}]},{"name":"Three"},{"name":"Four"}]}"#.utf8)
         guard let songs = songs(in: answer) else { return false }
+        func object(_ text: String) -> [String: Any] { (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:] }
+        let lists = object(#"{"items":[{"id":"p1","snapshot_id":"s1","owner":{"id":"me"}},{"id":"p2","snapshot_id":"s2","owner":{"id":"someone"}}],"next":null}"#)
+        let items = object(#"{"items":[{"item":{"uri":"spotify:track:a"}},{"item":null},{"other":1}],"next":null}"#)
         return challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
             && songs.map(\.title) == ["One", "Episode", "Three"] && songs.map(\.artist) == ["A, B", "Show", ""]
             && songs.map(\.art?.absoluteString) == ["https://x/64", "https://x/e", nil]
             && Self.songs(in: Data("{}".utf8)) == nil
+            && ownPlaylists(in: lists, owner: "me").map(\.id) == ["p1"] && ownPlaylists(in: lists, owner: "me").first?.snapshot == "s1"
+            && songURIs(in: items) == ["spotify:track:a"]
             && likeable("spotify:track:x") && likeable("spotify:episode:x") && !likeable("spotify:ad:x") && !likeable("spotify:local:a:b:c:1") && !likeable(nil)
             // a sign-in saved before the heart button has no "scope": it must still be read, and count as "may not like"
             && (try? JSONDecoder().decode(Tokens.self, from: Data(#"{"access":"a","refresh":"r","expires":0}"#.utf8))).map { $0.scope == nil } == true
@@ -226,7 +313,7 @@ final class SpotifyQueue: ObservableObject {
     // shortcut: the sign-in is kept in a file inside the app's own sandbox folder, readable by this Mac account only,
     // not in the Keychain: this app is signed ad hoc, so the Keychain would ask for the Mac password after every rebuild.
     // Move it to the Keychain once the app has a real signing identity. It can read what is playing and queued,
-    // and add or remove Liked Songs. Nothing else.
+    // read the user's playlists, and add or remove Liked Songs. Nothing else.
     private static let file = URL.applicationSupportDirectory.appending(path: "spotify-queue.json")
 
     private func load() -> Tokens? {
@@ -421,7 +508,7 @@ struct SpotifyQueueSettings: View {
         } header: {
             Text("What's next (Spotify)")
         } footer: {
-            Text("Rest the pointer on the next-song button to see the coming songs. Spotify only shares its queue after a sign-in: make an app in Spotify's developer dashboard, add the redirect address above to it, paste its Client ID here, then connect. Spotify asks for a Premium account for this. The same sign-in lets the heart button add the playing song to your Liked Songs.")
+            Text("Rest the pointer on the next-song button to see the coming songs. Spotify only shares its queue after a sign-in: make an app in Spotify's developer dashboard, add the redirect address above to it, paste its Client ID here, then connect. Spotify asks for a Premium account for this. The same sign-in lets the heart button add the playing song to your Liked Songs. The heart is also red for a song in a playlist you made, like Spotify's own tick.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

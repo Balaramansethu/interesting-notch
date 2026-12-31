@@ -426,6 +426,7 @@ final class NowPlayingSpotifyFallbackController: MediaControllerProtocol {
     // Custom: the heart on Spotify. Spotify's Mac app can't like a song or say if it is liked, so its web service is asked.
     private let spotifyLike = CurrentValueSubject<(song: String, liked: Bool), Never>(("", false))
     private var askedFor = ""  // the song whose like was last asked for, so Spotify is asked once per song
+    private var asks = 0       // counts the questions, to tell the newest one from a late one
     private var onSpotify: Bool { state.bundleIdentifier == "com.spotify.client" }
 
     @Published private var state = PlaybackState(bundleIdentifier: "com.apple.Music")
@@ -466,9 +467,15 @@ final class NowPlayingSpotifyFallbackController: MediaControllerProtocol {
 
     private func askSpotifyLike(_ song: String) {
         askedFor = song
+        asks += 1
+        let mine = asks
         Task { [weak self] in
             let liked = await SpotifyQueue.shared.playingIsLiked()
-            self?.spotifyLike.send((song, liked))
+            // At a song change the title can flip old-new-old-new within a second, and each flip asks. Only the newest
+            // question counts: a late answer to an older one would empty the heart of a song that is liked.
+            guard let self, mine == self.asks else { return }
+            os_log("%{public}@", "Heart: Spotify says liked=\(liked) (question \(mine))")
+            self.spotifyLike.send((self.askedFor, liked))
         }
     }
 

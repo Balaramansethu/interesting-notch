@@ -149,6 +149,7 @@ Rest the pointer on the next-song button and a small glass panel drops under the
 - **No "…".** A long song name wraps to a second line.
 - **Look, don't touch.** It shows the queue. Clicking a song in it does nothing.
 - **The heart works on Spotify too.** With the same sign-in, the heart button adds the playing song to your Liked Songs. Click it again and it takes the song out. If you connected before the heart was added, the first click opens Spotify's page once so you can allow it.
+- **The heart matches Spotify's tick.** It is already red when the song is in your Liked Songs, or in a playlist you made. Spotify's own green tick works the same way. A song you just added to a playlist can take up to five minutes to turn red. The click only adds to or removes from Liked Songs, so a song that sits in one of your playlists stays red.
 
 The honest part:
 - Spotify only. Spotify doesn't tell other apps what is queued, so the notch reads it from Spotify's web service. That takes a one-time sign-in, and Spotify only allows it with a Premium account.
@@ -157,7 +158,7 @@ The honest part:
   2. Copy its Client ID. You don't need the Client Secret.
   3. In the notch: Settings → Media → "What's next (Spotify)". Paste the Client ID, press Connect Spotify and agree in the browser.
 - Nothing of yours is in this repo: your Client ID and your sign-in stay on your Mac.
-- The sign-in can do two things: read what is playing and queued, and add or remove Liked Songs for the heart button. Nothing else. It is kept in a file inside the app's own folder, not in the Keychain, because a self-built app would make the Keychain ask for your Mac password after every rebuild. Spotify makes you sign in again after 180 days.
+- The sign-in can do three things: read what is playing and queued, read your playlists, and add or remove Liked Songs for the heart button. Nothing else. It is kept in a file inside the app's own folder, not in the Keychain, because a self-built app would make the Keychain ask for your Mac password after every rebuild. Spotify makes you sign in again after 180 days.
 - There is no GIF of this one yet.
 
 ## It sets itself up
@@ -193,6 +194,7 @@ Two honest limits:
 | Settings vanished after the rename | A new app ID makes macOS treat it as a new app | Nothing to fix in the app; turn your settings back on once |
 | Banner had empty black space | Both sides were a fixed width | Each side now fits its content, and the notch shifts to stay centred |
 | The heart did nothing on Spotify | It only knew how to like a song in Apple Music, so on Spotify it was a dead button | It now saves to Liked Songs through Spotify's web service |
+| A song with Spotify's green tick had an empty heart | Spotify's tick is also on for a song that is only in one of your playlists, and the notch asked about Liked Songs only | The heart checks the playlists you made as well |
 | An update could wipe all this | Auto-update would install the official build | The updater is taken out of this build, so it can't update itself |
 
 ## Get it
